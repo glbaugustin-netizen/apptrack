@@ -6,6 +6,9 @@ interface TaskRowProps {
   onToggle: () => void;
   onEdit?: () => void;
   onDuplicate?: () => void;
+  /** Fait aussi du bouton « Dupliquer » une poignée : le glisser copie la tâche. */
+  duplicateHandleRef?: (el: HTMLElement | null) => void;
+  duplicateHandleListeners?: React.HTMLAttributes<HTMLElement>;
   dragHandleListeners?: React.HTMLAttributes<HTMLElement>;
   dragHandleAttributes?: React.HTMLAttributes<HTMLElement>;
 }
@@ -39,7 +42,7 @@ function StatusBadge({ status }: { status: Task["status"] }) {
   );
 }
 
-export function TaskRow({ task, onToggle, onEdit, onDuplicate, dragHandleListeners, dragHandleAttributes }: TaskRowProps) {
+export function TaskRow({ task, onToggle, onEdit, onDuplicate, duplicateHandleRef, duplicateHandleListeners, dragHandleListeners, dragHandleAttributes }: TaskRowProps) {
   const isDone = task.status === "done";
   const [hovered, setHovered] = useState(false);
 
@@ -73,10 +76,12 @@ export function TaskRow({ task, onToggle, onEdit, onDuplicate, dragHandleListene
 
       {onDuplicate && (
         <button
+          ref={duplicateHandleRef}
           onClick={onDuplicate}
+          {...(duplicateHandleListeners ?? {})}
           className="task-row-action"
-          style={{ width: 26, height: 26, border: "none", background: "transparent", cursor: "pointer", color: "var(--color-text-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 6, fontSize: 13, opacity: hovered ? 1 : 0, transition: "opacity 0.15s", flexShrink: 0 }}
-          title="Dupliquer sur d'autres jours"
+          style={{ width: 26, height: 26, border: "none", background: "transparent", cursor: duplicateHandleRef ? "copy" : "pointer", color: "var(--color-text-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 6, fontSize: 13, opacity: hovered ? 1 : 0, transition: "opacity 0.15s", flexShrink: 0, touchAction: duplicateHandleRef ? "none" : undefined }}
+          title={duplicateHandleRef ? "Glisse pour copier vers un autre jour · clique pour en choisir plusieurs" : "Dupliquer sur d'autres jours"}
           aria-label="Dupliquer sur d'autres jours"
         >
           <i className="ti ti-copy" />

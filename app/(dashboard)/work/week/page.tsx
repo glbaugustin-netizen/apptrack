@@ -52,20 +52,27 @@ function formatDayHeader(iso: string): string {
   return `${FULL_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-/** Tâche qu'on peut attraper par sa poignée pour la poser sur un autre jour. */
-function DraggableTaskRow({ task, onToggle, onEdit, onDuplicate }: { task: Task; onToggle: () => void; onEdit: () => void; onDuplicate: () => void }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id });
+interface DragData { taskId: string; copy: boolean }
+
+/** Tâche à glisser vers un autre jour : par sa poignée pour la déplacer, par son bouton « Dupliquer » pour la copier. */
+function DraggableTaskRow({ task, copying, onToggle, onEdit, onDuplicate }: { task: Task; copying: boolean; onToggle: () => void; onEdit: () => void; onDuplicate: () => void }) {
+  const move = useDraggable({ id: `move:${task.id}`, data: { taskId: task.id, copy: false } satisfies DragData });
+  const copy = useDraggable({ id: `copy:${task.id}`, data: { taskId: task.id, copy: true } satisfies DragData });
   return (
-    <div ref={setNodeRef} style={{ opacity: isDragging ? 0.35 : 1 }}>
+    // Les deux glisser partent de la ligne entière (pour que l'aperçu ait sa taille) ; seules les poignées diffèrent.
+    <div ref={(el) => { move.setNodeRef(el); copy.setNodeRef(el); }} style={{ opacity: move.isDragging && !copying ? 0.35 : 1 }}>
       <TaskRow
         task={task}
         onToggle={onToggle}
         onEdit={onEdit}
         onDuplicate={onDuplicate}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        dragHandleListeners={listeners as any}
+        dragHandleListeners={move.listeners as any}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        dragHandleAttributes={attributes as any}
+        dragHandleAttributes={move.attributes as any}
+        duplicateHandleRef={copy.setActivatorNodeRef}
+        // Seulement la souris / le doigt : au clavier, Entrée sur le bouton doit ouvrir la fenêtre « Dupliquer ».
+        duplicateHandleListeners={{ onPointerDown: copy.listeners?.onPointerDown as React.PointerEventHandler<HTMLElement> | undefined }}
       />
     </div>
   );
@@ -105,9 +112,11 @@ function WeekArrow({ id, icon, label, dragging, onClick }: { id: string; icon: s
 const WEEK_ARROWS = ["week-prev", "week-next"];
 
 export default function WorkWeekPage() {
-  const { tasks, toggleDone, openModal, openEditModal, moveTask } = useWorkStore();
+  const { tasks, toggleDone, openModal, openEditModal, moveTask, duplicateTask } = useWorkStore();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
-  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [drag, setDrag] = useState<DragData | null>(null);
+  // Ctrl (ou Alt) enfoncé pendant le glisser : la poignée copie au lieu de déplacer.
+  const [copyKey, setCopyKey] = useState(false);
   const [duplicating, setDuplicating] = useState<Task | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const flipTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -132,7 +141,16 @@ export default function WorkWeekPage() {
     useSensor(KeyboardSensor)
   );
 
-  const draggedTask = draggedId ? tasks.find((t) => t.id === draggedId) ?? null : null;
+  const draggedTask = drag ? tasks.find((t) => t.id === drag.taskId) ?? null : null;
+  const copying = drag !== null && (drag.copy || copyKey);
+
+  useEffect(() => {
+    if (!drag) return;
+    const onKey = (e: KeyboardEvent) => setCopyKey(e.ctrlKey || e.altKey);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKey); };
+  }, [drag]);
 
   function stopFlipping() {
     if (flipTimer.current) clearInterval(flipTimer.current);
@@ -141,7 +159,9 @@ export default function WorkWeekPage() {
   useEffect(() => stopFlipping, []);
 
   function handleDragStart(event: DragStartEvent) {
-    setDraggedId(String(event.active.id));
+    const e = event.activatorEvent as PointerEvent;
+    setCopyKey(Boolean(e.ctrlKey || e.altKey));
+    setDrag(event.active.data.current as DragData);
   }
 
   // Tâche gardée sur une flèche : la semaine change toutes les 0,7 s jusqu'à ce qu'on la sorte de la flèche.
@@ -156,10 +176,15 @@ export default function WorkWeekPage() {
 
   function handleDragEnd(event: DragEndEvent) {
     stopFlipping();
-    setDraggedId(null);
-    const { active, over } = event;
-    if (!over || WEEK_ARROWS.includes(String(over.id))) return;
-    moveTask(uid, String(active.id), String(over.id));
+    setDrag(null);
+    const { over } = event;
+    if (!drag || !over || WEEK_ARROWS.includes(String(over.id))) return;
+    const day = String(over.id);
+    if (copying) {
+      if (draggedTask?.dueDate !== day) duplicateTask(uid, drag.taskId, [day]);
+    } else {
+      moveTask(uid, drag.taskId, day);
+    }
   }
 
   const totalTasks = weekGroups.reduce((sum, g) => sum + g.tasks.length, 0);
@@ -189,7 +214,7 @@ export default function WorkWeekPage() {
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
-        onDragCancel={() => { stopFlipping(); setDraggedId(null); }}
+        onDragCancel={() => { stopFlipping(); setDrag(null); }}
       >
       {/* Header */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
@@ -213,8 +238,9 @@ export default function WorkWeekPage() {
             {weekRange} · {doneTasks}/{totalTasks} terminées
           </p>
           <p style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 4 }}>
-            <i className="ti ti-grip-vertical" style={{ fontSize: 12, verticalAlign: -2 }} /> pour changer une tâche de jour (garde-la sur ‹ › pour changer de semaine) ·{" "}
-            <i className="ti ti-copy" style={{ fontSize: 12, verticalAlign: -2 }} /> pour la dupliquer
+            Glisse <i className="ti ti-grip-vertical" style={{ fontSize: 12, verticalAlign: -2 }} /> pour déplacer une tâche,{" "}
+            <i className="ti ti-copy" style={{ fontSize: 12, verticalAlign: -2 }} /> (ou Ctrl + <i className="ti ti-grip-vertical" style={{ fontSize: 12, verticalAlign: -2 }} />) pour la copier ·
+            garde-la sur ‹ › pour changer de semaine
           </p>
         </div>
         <button
@@ -300,6 +326,7 @@ export default function WorkWeekPage() {
                   <DraggableTaskRow
                     key={task.id}
                     task={task}
+                    copying={copying}
                     onToggle={() => toggleDone(uid, task.id)}
                     onEdit={() => openEditModal(task)}
                     onDuplicate={() => setDuplicating(task)}
@@ -313,7 +340,7 @@ export default function WorkWeekPage() {
                 onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#D85A30"; e.currentTarget.style.color = "var(--color-text-secondary)"; }}
                 onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--color-border-tertiary)"; e.currentTarget.style.color = "var(--color-text-tertiary)"; }}
               >
-                {draggedTask ? "Dépose la tâche ici" : "Rien de prévu · clique pour ajouter une tâche"}
+                {draggedTask ? (copying ? "Dépose la copie ici" : "Dépose la tâche ici") : "Rien de prévu · clique pour ajouter une tâche"}
               </button>
             )}
           </DayDropZone>
@@ -321,8 +348,13 @@ export default function WorkWeekPage() {
       })}
         <DragOverlay dropAnimation={null}>
           {draggedTask && (
-            <div style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.18)", borderRadius: "var(--border-radius-md)", cursor: "grabbing" }}>
+            <div style={{ position: "relative", boxShadow: "0 8px 24px rgba(0,0,0,0.18)", borderRadius: "var(--border-radius-md)", cursor: copying ? "copy" : "grabbing" }}>
               <TaskRow task={draggedTask} onToggle={() => {}} />
+              {copying && (
+                <span style={{ position: "absolute", top: -9, left: -6, display: "flex", alignItems: "center", gap: 3, padding: "1px 8px", borderRadius: 20, background: "#D85A30", color: "#fff", fontSize: 11, fontWeight: 500 }}>
+                  <i className="ti ti-copy" style={{ fontSize: 11 }} /> Copie
+                </span>
+              )}
             </div>
           )}
         </DragOverlay>
