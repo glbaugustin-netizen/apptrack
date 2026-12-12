@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { collection, getDocs, doc, setDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc, deleteDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { Project, TimeEntry } from "@/lib/types/timeEntry.types";
 
@@ -29,6 +29,7 @@ interface TrackerState {
   openEditEntry: (entry: TimeEntry) => void;
   closeEditEntry: () => void;
   addProject: (uid: string, name: string, color: string) => Promise<void>;
+  deleteProject: (uid: string, id: string) => Promise<void>;
 }
 
 export const useTrackerStore = create<TrackerState>((set, get) => ({
@@ -95,6 +96,25 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     const project: Project = { id, name, color, archived: false, createdAt: nowISO().slice(0, 10) };
     await setDoc(doc(db, "users", uid, "projects", id), project);
     set((s) => ({ projects: [...s.projects, project] }));
+  },
+
+  // Supprime le projet ; ses entrées de temps sont gardées, « sans projet » (projectId: null).
+  deleteProject: async (uid, id) => {
+    const linked = get().entries.filter((e) => e.projectId === id).map((e) => e.id);
+    set((s) => ({
+      projects: s.projects.filter((p) => p.id !== id),
+      entries: s.entries.map((e) => (e.projectId === id ? { ...e, projectId: null } : e)),
+    }));
+    // Lots de 450 écritures max (Firestore en accepte 500 par lot).
+    const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [
+      ...linked.map((eid) => (b: ReturnType<typeof writeBatch>) => b.update(doc(db, "users", uid, "timeEntries", eid), { projectId: null })),
+      (b) => b.delete(doc(db, "users", uid, "projects", id)),
+    ];
+    for (let i = 0; i < ops.length; i += 450) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + 450).forEach((op) => op(batch));
+      await batch.commit();
+    }
   },
 }));
 

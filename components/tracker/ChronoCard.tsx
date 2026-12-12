@@ -31,7 +31,8 @@ export function ChronoCard() {
 
   function handleStart() {
     if (!description.trim()) return;
-    startTimer(uid, description.trim(), projectId, tag.replace(/^#\s*/, ""));
+    // Projet supprimé entre-temps : l'entrée part « sans projet ».
+    startTimer(uid, description.trim(), selectedProj ? projectId : null, tag.replace(/^#\s*/, ""));
     setDescription("");
     setTag("");
   }

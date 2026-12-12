@@ -85,6 +85,15 @@ export default function TrackerStatsPage() {
     .filter((p) => p.secs > 0)
     .sort((a, b) => b.secs - a.secs);
 
+  // Temps sans projet (ou d'un projet supprimé) : compté aussi, sur une ligne à part.
+  const activeIds = new Set(projects.filter((p) => !p.archived).map((p) => p.id));
+  const noProjectSecs = filteredEntries
+    .filter((e) => !e.projectId || !activeIds.has(e.projectId))
+    .reduce((s, e) => s + (e.duration ?? 0), 0);
+  if (noProjectSecs > 0) {
+    projData.push({ id: "__sans-projet", name: "Sans projet", color: "#888780", archived: false, createdAt: "", secs: noProjectSecs });
+  }
+
   const totalSecs = projData.reduce((s, p) => s + p.secs, 0);
   const maxProjSecs = Math.max(...projData.map((p) => p.secs), 1);
 

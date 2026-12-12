@@ -3,7 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useTrackerStore } from "@/lib/store/tracker.store";
+import { useTrackerStore, fmtDuration } from "@/lib/store/tracker.store";
+import { useAuthStore } from "@/lib/store/auth.store";
+import { Project } from "@/lib/types/timeEntry.types";
+import { Modal } from "@/components/ui/Modal";
 import { ProjectModal } from "./ProjectModal";
 
 const NAV_ITEMS = [
@@ -15,8 +18,18 @@ const NAV_ITEMS = [
 
 export function TrackerSidebar() {
   const pathname = usePathname();
-  const { projects } = useTrackerStore();
+  const { projects, entries, deleteProject } = useTrackerStore();
+  const uid = useAuthStore((s) => s.user?.uid ?? "");
   const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<Project | null>(null);
+
+  const linkedEntries = toDelete ? entries.filter((e) => e.projectId === toDelete.id) : [];
+  const linkedSeconds = linkedEntries.reduce((sum, e) => sum + (e.duration ?? 0), 0);
+
+  function confirmDelete() {
+    if (toDelete) deleteProject(uid, toDelete.id);
+    setToDelete(null);
+  }
 
   return (
     <>
@@ -46,11 +59,22 @@ export function TrackerSidebar() {
         Projets
       </div>
       {projects.filter((p) => !p.archived).map((p) => (
-        <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 14px" }}>
+        <div key={p.id} className="project-row" style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 8px 2px 14px", minHeight: 30 }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: p.color, flexShrink: 0 }} />
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {p.name}
           </span>
+          <button
+            onClick={() => setToDelete(p)}
+            className="row-action"
+            title={`Supprimer le projet « ${p.name} »`}
+            aria-label={`Supprimer le projet « ${p.name} »`}
+            style={{ width: 26, height: 26, flexShrink: 0, border: "none", background: "transparent", cursor: "pointer", color: "var(--color-text-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 6, fontSize: 14, padding: 0 }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = "#E24B4A"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = "var(--color-text-tertiary)"; }}
+          >
+            <i className="ti ti-trash" />
+          </button>
         </div>
       ))}
 
@@ -71,6 +95,39 @@ export function TrackerSidebar() {
       </div>
 
       <ProjectModal open={projectModalOpen} onClose={() => setProjectModalOpen(false)} />
+
+      <Modal
+        open={toDelete !== null}
+        onClose={() => setToDelete(null)}
+        title="Supprimer le projet ?"
+        maxWidth={380}
+        footer={
+          <>
+            <button onClick={() => setToDelete(null)} style={{ padding: "7px 14px", border: "0.5px solid var(--color-border-secondary)", borderRadius: "var(--border-radius-md)", background: "transparent", color: "var(--color-text-primary)", fontSize: 13, cursor: "pointer" }}>
+              Annuler
+            </button>
+            <button onClick={confirmDelete} autoFocus style={{ padding: "7px 14px", border: "none", borderRadius: "var(--border-radius-md)", background: "#E24B4A", color: "#fff", fontSize: 13, fontWeight: 500, cursor: "pointer" }}>
+              Supprimer
+            </button>
+          </>
+        }
+      >
+        {toDelete && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--color-text-primary)", fontWeight: 500 }}>
+              <span style={{ width: 9, height: 9, borderRadius: "50%", background: toDelete.color, flexShrink: 0 }} />
+              {toDelete.name}
+            </div>
+            {linkedEntries.length > 0 ? (
+              <span>
+                Ses {linkedEntries.length} entrée{linkedEntries.length > 1 ? "s" : ""} de temps ({fmtDuration(linkedSeconds)}) sont gardées, classées « sans projet ».
+              </span>
+            ) : (
+              <span>Aucun temps n&apos;est enregistré sur ce projet.</span>
+            )}
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

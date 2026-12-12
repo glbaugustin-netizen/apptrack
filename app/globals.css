@@ -131,6 +131,21 @@ button:active {
   }
 }
 
+/* Bouton d'une ligne (ex. supprimer un projet) : visible au survol de la ligne, toujours au doigt */
+.row-action {
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+}
+.project-row:hover .row-action,
+.row-action:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .row-action {
+    opacity: 1;
+  }
+}
+
 /* Petit écran : la priorité se réduit à sa flèche, et seul « En cours » garde son étiquette
    (la case cochée dit déjà « Terminée »), pour laisser la place au titre */
 @media (max-width: 480px) {
