@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useCalendarStore } from "@/lib/store/calendar.store";
 import { CalendarEvent, CATEGORY_CONFIG } from "@/lib/types/event.types";
 import { formatISO } from "@/lib/utils/date";
@@ -30,6 +31,21 @@ function getWeekDates(iso: string): string[] {
 function eventTopPx(startAt: string): number {
   const [h, m] = startAt.slice(11, 16).split(":").map(Number);
   return (h - START_HOUR + m / 60) * HOUR_HEIGHT;
+}
+
+const SLOT_MIN = 30;
+const SLOT_HEIGHT = HOUR_HEIGHT * SLOT_MIN / 60;
+const SLOT_COUNT = (END_HOUR - START_HOUR + 1) * 60 / SLOT_MIN;
+
+// Créneau (index de demi-heure depuis START_HOUR) sous le pointeur.
+function slotAt(e: React.MouseEvent<HTMLElement>): number {
+  const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+  return Math.min(Math.max(Math.floor(y / SLOT_HEIGHT), 0), SLOT_COUNT - 1);
+}
+
+function slotTime(slot: number): string {
+  const min = START_HOUR * 60 + slot * SLOT_MIN;
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 }
 
 function eventHeightPx(startAt: string, endAt: string): number {
@@ -73,6 +89,7 @@ export function WeekView() {
   const mondayYear = parseInt(mondayDate.slice(0, 4));
   const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => i + START_HOUR);
   const totalHeight = hours.length * HOUR_HEIGHT;
+  const [hover, setHover] = useState<{ date: string; slot: number } | null>(null);
 
   const eventsByDate = new Map<string, CalendarEvent[]>();
   for (const ev of events) {
@@ -155,16 +172,32 @@ export function WeekView() {
               return h >= START_HOUR && h <= END_HOUR;
             });
             return (
-              <div key={date} style={{ position: "relative", borderLeft: "0.5px solid var(--color-border-tertiary)", height: totalHeight }}>
+              // Cliquer sur un créneau libre crée un événement ce jour-là, à cette heure
+              <div
+                key={date}
+                onClick={(e) => openModal(date, slotTime(slotAt(e)))}
+                onMouseMove={(e) => setHover({ date, slot: slotAt(e) })}
+                onMouseLeave={() => setHover(null)}
+                title="Clique pour ajouter un événement à cette heure"
+                style={{ position: "relative", borderLeft: "0.5px solid var(--color-border-tertiary)", height: totalHeight, cursor: "pointer" }}
+              >
                 {hours.map((h) => (
                   <div key={h} style={{ position: "absolute", top: (h - START_HOUR) * HOUR_HEIGHT, left: 0, right: 0, height: "0.5px", background: "var(--color-border-tertiary)" }} />
                 ))}
+                {hover?.date === date && (
+                  <div style={{ position: "absolute", left: 2, right: 2, top: hover.slot * SLOT_HEIGHT + 1, height: SLOT_HEIGHT - 2, borderRadius: 3, background: "#378ADD14", border: "1px dashed #378ADD88", display: "flex", alignItems: "center", gap: 3, padding: "0 4px", fontSize: 10, color: "#378ADD", overflow: "hidden", whiteSpace: "nowrap", pointerEvents: "none" }}>
+                    <i className="ti ti-plus" style={{ fontSize: 10 }} />
+                    {slotTime(hover.slot)}
+                  </div>
+                )}
                 {dayEvents.map((ev) => {
                   const cat = CATEGORY_CONFIG[ev.category];
                   return (
                     <div
                       key={ev.id}
                       onClick={(e) => { e.stopPropagation(); openEditModal(ev); }}
+                      onMouseMove={(e) => { e.stopPropagation(); setHover(null); }}
+                      title={`Modifier « ${ev.title} »`}
                       style={{ position: "absolute", left: 2, right: 2, top: eventTopPx(ev.startAt), height: eventHeightPx(ev.startAt, ev.endAt), background: cat.bg, borderLeft: `2px solid ${ev.color}`, borderRadius: 3, padding: "2px 4px", overflow: "hidden", cursor: "pointer" }}
                     >
                       <div style={{ fontSize: 10, fontWeight: 500, color: cat.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ev.title}</div>
