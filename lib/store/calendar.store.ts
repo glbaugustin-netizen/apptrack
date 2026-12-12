@@ -14,6 +14,8 @@ interface CalendarState {
   displayedDate: string;
   isModalOpen: boolean;
   modalInitialDate: string | null;
+  /** Heure de début proposée (« HH:MM ») quand on clique sur un créneau. */
+  modalInitialTime: string | null;
   editingEvent: CalendarEvent | null;
   loaded: boolean;
 
@@ -22,7 +24,7 @@ interface CalendarState {
   navigate: (direction: "prev" | "next") => void;
   navigateMonth: (direction: "prev" | "next") => void;
   goToToday: () => void;
-  openModal: (date?: string) => void;
+  openModal: (date?: string, time?: string) => void;
   closeModal: () => void;
   openEditModal: (event: CalendarEvent) => void;
   addEvent: (uid: string, data: Omit<CalendarEvent, "id" | "createdAt">) => Promise<void>;
@@ -36,6 +38,7 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
   displayedDate: toISO(new Date()),
   isModalOpen: false,
   modalInitialDate: null,
+  modalInitialTime: null,
   editingEvent: null,
   loaded: false,
 
@@ -64,9 +67,9 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
 
   goToToday: () => set({ displayedDate: toISO(new Date()) }),
 
-  openModal: (date) => set({ isModalOpen: true, modalInitialDate: date ?? null, editingEvent: null }),
-  closeModal: () => set({ isModalOpen: false, modalInitialDate: null, editingEvent: null }),
-  openEditModal: (event) => set({ isModalOpen: true, editingEvent: event, modalInitialDate: null }),
+  openModal: (date, time) => set({ isModalOpen: true, modalInitialDate: date ?? null, modalInitialTime: time ?? null, editingEvent: null }),
+  closeModal: () => set({ isModalOpen: false, modalInitialDate: null, modalInitialTime: null, editingEvent: null }),
+  openEditModal: (event) => set({ isModalOpen: true, editingEvent: event, modalInitialDate: null, modalInitialTime: null }),
 
   addEvent: async (uid, data) => {
     const id = makeId();

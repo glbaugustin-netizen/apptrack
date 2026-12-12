@@ -9,7 +9,7 @@ import { formatISO } from "@/lib/utils/date";
 const CATEGORIES = Object.entries(CATEGORY_CONFIG) as [EventCategory, (typeof CATEGORY_CONFIG)[EventCategory]][];
 
 export function EventModal() {
-  const { isModalOpen, closeModal, addEvent, updateEvent, deleteEvent, modalInitialDate, editingEvent } = useCalendarStore();
+  const { isModalOpen, closeModal, addEvent, updateEvent, deleteEvent, modalInitialDate, modalInitialTime, editingEvent } = useCalendarStore();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
 
   const [title, setTitle]       = useState("");
@@ -31,11 +31,16 @@ export function EventModal() {
         setCategory("work");
         setColor(EVENT_COLORS[0]);
         const date = modalInitialDate ?? formatISO(new Date());
-        setStartAt(`${date}T09:00`);
-        setEndAt(`${date}T10:00`);
+        // Créneau cliqué (sinon 9 h) ; l'événement dure 1 h, sans dépasser minuit.
+        const start = modalInitialTime ?? "09:00";
+        const [h, m] = start.split(":").map(Number);
+        const endMin = Math.min(h * 60 + m + 60, 23 * 60 + 59);
+        const end = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+        setStartAt(`${date}T${start}`);
+        setEndAt(`${date}T${end}`);
       }
     }
-  }, [isModalOpen, editingEvent, modalInitialDate]);
+  }, [isModalOpen, editingEvent, modalInitialDate, modalInitialTime]);
 
   function handleSubmit() {
     if (!title.trim()) return;
@@ -90,11 +95,11 @@ export function EventModal() {
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
             <div>
               <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", marginBottom: 4 }}>Début</label>
               <input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)}
-                style={{ width: "100%", padding: "7px 10px", border: "0.5px solid var(--color-border-secondary)", borderRadius: "var(--border-radius-md)", fontSize: 12, background: "var(--color-background-primary)", color: "var(--color-text-primary)", outline: "none" }}
+                style={{ width: "100%", minWidth: 0, padding: "7px 10px", border: "0.5px solid var(--color-border-secondary)", borderRadius: "var(--border-radius-md)", fontSize: 12, background: "var(--color-background-primary)", color: "var(--color-text-primary)", outline: "none" }}
                 onFocus={(e) => { e.currentTarget.style.borderColor = "#378ADD"; e.currentTarget.style.boxShadow = "0 0 0 2px #378ADD33"; }}
                 onBlur={(e) => { e.currentTarget.style.borderColor = "var(--color-border-secondary)"; e.currentTarget.style.boxShadow = "none"; }}
               />
@@ -102,7 +107,7 @@ export function EventModal() {
             <div>
               <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", marginBottom: 4 }}>Fin</label>
               <input type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)}
-                style={{ width: "100%", padding: "7px 10px", border: "0.5px solid var(--color-border-secondary)", borderRadius: "var(--border-radius-md)", fontSize: 12, background: "var(--color-background-primary)", color: "var(--color-text-primary)", outline: "none" }}
+                style={{ width: "100%", minWidth: 0, padding: "7px 10px", border: "0.5px solid var(--color-border-secondary)", borderRadius: "var(--border-radius-md)", fontSize: 12, background: "var(--color-background-primary)", color: "var(--color-text-primary)", outline: "none" }}
                 onFocus={(e) => { e.currentTarget.style.borderColor = "#378ADD"; e.currentTarget.style.boxShadow = "0 0 0 2px #378ADD33"; }}
                 onBlur={(e) => { e.currentTarget.style.borderColor = "var(--color-border-secondary)"; e.currentTarget.style.boxShadow = "none"; }}
               />
