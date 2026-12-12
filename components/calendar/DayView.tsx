@@ -2,8 +2,9 @@
 
 import { useCalendarStore } from "@/lib/store/calendar.store";
 import { CATEGORY_CONFIG } from "@/lib/types/event.types";
+import { formatISO } from "@/lib/utils/date";
 
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = formatISO(new Date());
 const MONTH_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const DAY_FR = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const HOUR_HEIGHT = 56;

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { EventCategory, CATEGORY_CONFIG, EVENT_COLORS } from "@/lib/types/event.types";
 import { useCalendarStore } from "@/lib/store/calendar.store";
 import { useAuthStore } from "@/lib/store/auth.store";
+import { formatISO } from "@/lib/utils/date";
 
 const CATEGORIES = Object.entries(CATEGORY_CONFIG) as [EventCategory, (typeof CATEGORY_CONFIG)[EventCategory]][];
 
@@ -29,7 +30,7 @@ export function EventModal() {
         setTitle("");
         setCategory("work");
         setColor(EVENT_COLORS[0]);
-        const date = modalInitialDate ?? new Date().toISOString().slice(0, 10);
+        const date = modalInitialDate ?? formatISO(new Date());
         setStartAt(`${date}T09:00`);
         setEndAt(`${date}T10:00`);
       }

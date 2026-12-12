@@ -2,8 +2,9 @@
 
 import { useCalendarStore } from "@/lib/store/calendar.store";
 import { CalendarEvent, CATEGORY_CONFIG } from "@/lib/types/event.types";
+import { formatISO } from "@/lib/utils/date";
 
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = formatISO(new Date());
 const MONTH_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const DAY_LABELS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
@@ -139,6 +140,9 @@ export function MonthGrid() {
               key={idx}
               onClick={() => openModal(cell.date)}
               style={{
+                // Place fixée par la date : si une case manque, les autres ne glissent pas d'un jour.
+                gridColumn: (idx % 7) + 1,
+                gridRow: Math.floor(idx / 7) + 1,
                 borderRight: idx % 7 !== 6 ? "0.5px solid var(--color-border-tertiary)" : "none",
                 borderBottom: idx < cells.length - 7 ? "0.5px solid var(--color-border-tertiary)" : "none",
                 padding: "5px 6px",
