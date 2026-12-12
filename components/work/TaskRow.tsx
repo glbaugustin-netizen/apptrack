@@ -5,6 +5,7 @@ interface TaskRowProps {
   task: Task;
   onToggle: () => void;
   onEdit?: () => void;
+  onDuplicate?: () => void;
   dragHandleListeners?: React.HTMLAttributes<HTMLElement>;
   dragHandleAttributes?: React.HTMLAttributes<HTMLElement>;
 }
@@ -17,9 +18,9 @@ function PriorityBadge({ priority }: { priority: Task["priority"] }) {
   }[priority];
 
   return (
-    <span style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 12, padding: "2px 7px", borderRadius: 20, background: config.bg, color: config.color, fontWeight: 500, whiteSpace: "nowrap", flexShrink: 0 }}>
+    <span title={`Priorité ${config.label.toLowerCase()}`} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 12, padding: "2px 7px", borderRadius: 20, background: config.bg, color: config.color, fontWeight: 500, whiteSpace: "nowrap", flexShrink: 0 }}>
       <i className={`ti ${config.icon}`} style={{ fontSize: 10 }} />
-      {config.label}
+      <span className="task-badge-label">{config.label}</span>
     </span>
   );
 }
@@ -32,13 +33,13 @@ function StatusBadge({ status }: { status: Task["status"] }) {
   }[status];
 
   return (
-    <span style={{ fontSize: 12, padding: "2px 7px", borderRadius: 20, background: config.bg, color: config.color, fontWeight: 500, whiteSpace: "nowrap", flexShrink: 0 }}>
+    <span className="task-status-badge" data-status={status} style={{ fontSize: 12, padding: "2px 7px", borderRadius: 20, background: config.bg, color: config.color, fontWeight: 500, whiteSpace: "nowrap", flexShrink: 0 }}>
       {config.label}
     </span>
   );
 }
 
-export function TaskRow({ task, onToggle, onEdit, dragHandleListeners, dragHandleAttributes }: TaskRowProps) {
+export function TaskRow({ task, onToggle, onEdit, onDuplicate, dragHandleListeners, dragHandleAttributes }: TaskRowProps) {
   const isDone = task.status === "done";
   const [hovered, setHovered] = useState(false);
 
@@ -70,11 +71,25 @@ export function TaskRow({ task, onToggle, onEdit, dragHandleListeners, dragHandl
       <PriorityBadge priority={task.priority} />
       <StatusBadge status={task.status} />
 
+      {onDuplicate && (
+        <button
+          onClick={onDuplicate}
+          className="task-row-action"
+          style={{ width: 26, height: 26, border: "none", background: "transparent", cursor: "pointer", color: "var(--color-text-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 6, fontSize: 13, opacity: hovered ? 1 : 0, transition: "opacity 0.15s", flexShrink: 0 }}
+          title="Dupliquer sur d'autres jours"
+          aria-label="Dupliquer sur d'autres jours"
+        >
+          <i className="ti ti-copy" />
+        </button>
+      )}
+
       {onEdit && (
         <button
           onClick={onEdit}
+          className="task-row-action"
           style={{ width: 26, height: 26, border: "none", background: "transparent", cursor: "pointer", color: "var(--color-text-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 6, fontSize: 13, opacity: hovered ? 1 : 0, transition: "opacity 0.15s", flexShrink: 0 }}
           title="Modifier"
+          aria-label="Modifier"
         >
           <i className="ti ti-pencil" />
         </button>

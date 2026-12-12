@@ -124,6 +124,26 @@ button:active {
   transition: transform 0.1s ease;
 }
 
+/* Boutons d'une ligne de tâche : visibles au survol, toujours au doigt */
+@media (hover: none) {
+  .task-row-action {
+    opacity: 1 !important;
+  }
+}
+
+/* Petit écran : la priorité se réduit à sa flèche, et seul « En cours » garde son étiquette
+   (la case cochée dit déjà « Terminée »), pour laisser la place au titre */
+@media (max-width: 480px) {
+  .task-badge-label {
+    display: none;
+  }
+
+  .task-status-badge[data-status="todo"],
+  .task-status-badge[data-status="done"] {
+    display: none;
+  }
+}
+
 /* ── Responsive ─────────────────────────────────────────────── */
 
 .shell-sidebar-wrapper {

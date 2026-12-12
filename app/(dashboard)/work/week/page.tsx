@@ -1,12 +1,34 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  useDraggable,
+  useDroppable,
+  pointerWithin,
+  rectIntersection,
+  type CollisionDetection,
+  type DragStartEvent,
+  type DragEndEvent,
+} from "@dnd-kit/core";
 import { useWorkStore } from "@/lib/store/work.store";
 import { useAuthStore } from "@/lib/store/auth.store";
+import { Task } from "@/lib/types/task.types";
+import { formatISO } from "@/lib/utils/date";
 import { TaskRow } from "@/components/work/TaskRow";
 import { TaskModal } from "@/components/work/TaskModal";
+import { DuplicateTaskModal } from "@/components/work/DuplicateTaskModal";
 
-const TODAY_ISO = new Date().toISOString().slice(0, 10);
+// Le jour sous le pointeur gagne ; sinon (clavier, pointeur entre deux jours) celui que la tâche recouvre le plus.
+const dayCollision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  return hits.length > 0 ? hits : rectIntersection(args);
+};
 
 const FULL_DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const MONTHS    = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -29,11 +51,48 @@ function formatDayHeader(iso: string): string {
   return `${FULL_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-export default function WorkWeekPage() {
-  const { tasks, toggleDone, openModal, openEditModal } = useWorkStore();
-  const uid = useAuthStore((s) => s.user?.uid ?? "");
+/** Tâche qu'on peut attraper par sa poignée pour la poser sur un autre jour. */
+function DraggableTaskRow({ task, onToggle, onEdit, onDuplicate }: { task: Task; onToggle: () => void; onEdit: () => void; onDuplicate: () => void }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id });
+  return (
+    <div ref={setNodeRef} style={{ opacity: isDragging ? 0.35 : 1 }}>
+      <TaskRow
+        task={task}
+        onToggle={onToggle}
+        onEdit={onEdit}
+        onDuplicate={onDuplicate}
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        dragHandleListeners={listeners as any}
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        dragHandleAttributes={attributes as any}
+      />
+    </div>
+  );
+}
 
-  const weekISOs = useMemo(() => getWeekISOs(TODAY_ISO), []);
+/** Un jour de la semaine : zone où déposer une tâche glissée. */
+function DayDropZone({ iso, highlight, children }: { iso: string; highlight: boolean; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: iso });
+  const active = isOver && highlight;
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ margin: -6, padding: 6, borderRadius: "var(--border-radius-lg)", outline: active ? "1.5px dashed #D85A30" : "1.5px dashed transparent", background: active ? "#D85A3010" : "transparent", transition: "background 0.12s, outline-color 0.12s" }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export default function WorkWeekPage() {
+  const { tasks, toggleDone, openModal, openEditModal, moveTask } = useWorkStore();
+  const uid = useAuthStore((s) => s.user?.uid ?? "");
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [duplicating, setDuplicating] = useState<Task | null>(null);
+
+  // Date locale (pas UTC) : sinon « aujourd'hui » est faux entre minuit et 1-2 h.
+  const TODAY_ISO = useMemo(() => formatISO(new Date()), []);
+  const weekISOs = useMemo(() => getWeekISOs(TODAY_ISO), [TODAY_ISO]);
 
   const weekGroups = useMemo(
     () =>
@@ -43,8 +102,26 @@ export default function WorkWeekPage() {
         isToday: iso === TODAY_ISO,
         tasks: tasks.filter((t) => t.dueDate === iso).sort((a, b) => a.order - b.order),
       })),
-    [tasks, weekISOs]
+    [tasks, weekISOs, TODAY_ISO]
   );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor)
+  );
+
+  const draggedTask = draggedId ? tasks.find((t) => t.id === draggedId) ?? null : null;
+
+  function handleDragStart(event: DragStartEvent) {
+    setDraggedId(String(event.active.id));
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    setDraggedId(null);
+    const { active, over } = event;
+    if (!over) return;
+    moveTask(uid, String(active.id), String(over.id));
+  }
 
   const totalTasks = weekGroups.reduce((sum, g) => sum + g.tasks.length, 0);
   const doneTasks  = weekGroups.reduce((sum, g) => sum + g.tasks.filter((t) => t.status === "done").length, 0);
@@ -74,6 +151,10 @@ export default function WorkWeekPage() {
           <p style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
             {weekRange} · {doneTasks}/{totalTasks} terminées
           </p>
+          <p style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 4 }}>
+            <i className="ti ti-grip-vertical" style={{ fontSize: 12, verticalAlign: -2 }} /> pour changer une tâche de jour ·{" "}
+            <i className="ti ti-copy" style={{ fontSize: 12, verticalAlign: -2 }} /> pour la dupliquer
+          </p>
         </div>
         <button
           onClick={() => openModal(TODAY_ISO)}
@@ -97,11 +178,19 @@ export default function WorkWeekPage() {
         </button>
       </div>
 
-      {/* Tous les jours de la semaine : un clic sur un jour ajoute une tâche à cette date */}
+      {/* Tous les jours de la semaine : un clic sur un jour ajoute une tâche à cette date,
+          et on peut y déposer une tâche glissée depuis un autre jour */}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={dayCollision}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => setDraggedId(null)}
+      >
       {weekGroups.map(({ iso, label, isToday, tasks: dayTasks }) => {
         const dayDone = dayTasks.filter((t) => t.status === "done").length;
         return (
-          <div key={iso}>
+          <DayDropZone key={iso} iso={iso} highlight={draggedTask !== null && draggedTask.dueDate !== iso}>
             <div
               style={{
                 display: "flex",
@@ -152,7 +241,13 @@ export default function WorkWeekPage() {
             {dayTasks.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {dayTasks.map((task) => (
-                  <TaskRow key={task.id} task={task} onToggle={() => toggleDone(uid, task.id)} onEdit={() => openEditModal(task)} />
+                  <DraggableTaskRow
+                    key={task.id}
+                    task={task}
+                    onToggle={() => toggleDone(uid, task.id)}
+                    onEdit={() => openEditModal(task)}
+                    onDuplicate={() => setDuplicating(task)}
+                  />
                 ))}
               </div>
             ) : (
@@ -162,14 +257,28 @@ export default function WorkWeekPage() {
                 onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#D85A30"; e.currentTarget.style.color = "var(--color-text-secondary)"; }}
                 onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--color-border-tertiary)"; e.currentTarget.style.color = "var(--color-text-tertiary)"; }}
               >
-                Rien de prévu · clique pour ajouter une tâche
+                {draggedTask ? "Dépose la tâche ici" : "Rien de prévu · clique pour ajouter une tâche"}
               </button>
             )}
-          </div>
+          </DayDropZone>
         );
       })}
+        <DragOverlay dropAnimation={null}>
+          {draggedTask && (
+            <div style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.18)", borderRadius: "var(--border-radius-md)", cursor: "grabbing" }}>
+              <TaskRow task={draggedTask} onToggle={() => {}} />
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
 
       <TaskModal />
+      <DuplicateTaskModal
+        task={duplicating}
+        weekStart={weekISOs[0]}
+        todayISO={TODAY_ISO}
+        onClose={() => setDuplicating(null)}
+      />
     </div>
   );
 }
