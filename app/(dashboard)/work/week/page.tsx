@@ -112,7 +112,7 @@ function WeekArrow({ id, icon, label, dragging, onClick }: { id: string; icon: s
 const WEEK_ARROWS = ["week-prev", "week-next"];
 
 export default function WorkWeekPage() {
-  const { tasks, toggleDone, openModal, openEditModal, moveTask, duplicateTask } = useWorkStore();
+  const { tasks, toggleDone, openModal, openEditModal, closeModal, moveTask, duplicateTask } = useWorkStore();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
   const [drag, setDrag] = useState<DragData | null>(null);
   // Ctrl (ou Alt) enfoncé pendant le glisser : la poignée copie au lieu de déplacer.
@@ -160,6 +160,9 @@ export default function WorkWeekPage() {
 
   function handleDragStart(event: DragStartEvent) {
     const e = event.activatorEvent as PointerEvent;
+    // Aucune fenêtre ne doit rester ouverte (même cachée) pendant un glisser.
+    if (useWorkStore.getState().isModalOpen) closeModal();
+    setDuplicating(null);
     setCopyKey(Boolean(e.ctrlKey || e.altKey));
     setDrag(event.active.data.current as DragData);
   }

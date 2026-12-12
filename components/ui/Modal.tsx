@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 interface ModalProps {
   open: boolean;
@@ -23,7 +24,8 @@ export function Modal({ open, onClose, title, children, footer, maxWidth = 400 }
 
   if (!open) return null;
 
-  return (
+  // Rendue directement dans <body>, hors de la zone de défilement de la page.
+  return createPortal(
     <div
       style={{
         position: "fixed",
@@ -106,6 +108,7 @@ export function Modal({ open, onClose, title, children, footer, maxWidth = 400 }
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

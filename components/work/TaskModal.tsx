@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { TaskPriority, TaskStatus } from "@/lib/types/task.types";
 import { useWorkStore } from "@/lib/store/work.store";
 import { useAuthStore } from "@/lib/store/auth.store";
@@ -54,7 +55,9 @@ export function TaskModal() {
 
   if (!isModalOpen) return null;
 
-  return (
+  // Rendue directement dans <body> : hors de la zone de défilement et du glisser-déposer,
+  // la fenêtre ne peut pas être masquée ou réaffichée par eux.
+  return createPortal(
     <div
       style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.32)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 20 }}
       onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
@@ -151,6 +154,7 @@ export function TaskModal() {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
