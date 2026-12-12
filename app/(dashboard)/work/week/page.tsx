@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -14,12 +14,13 @@ import {
   rectIntersection,
   type CollisionDetection,
   type DragStartEvent,
+  type DragOverEvent,
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { useWorkStore } from "@/lib/store/work.store";
 import { useAuthStore } from "@/lib/store/auth.store";
 import { Task } from "@/lib/types/task.types";
-import { formatISO } from "@/lib/utils/date";
+import { formatISO, addDaysISO, weekLabelFR } from "@/lib/utils/date";
 import { TaskRow } from "@/components/work/TaskRow";
 import { TaskModal } from "@/components/work/TaskModal";
 import { DuplicateTaskModal } from "@/components/work/DuplicateTaskModal";
@@ -84,15 +85,36 @@ function DayDropZone({ iso, highlight, children }: { iso: string; highlight: boo
   );
 }
 
+/** Flèche semaine précédente / suivante. Pendant un glisser, y garder la tâche fait défiler les semaines. */
+function WeekArrow({ id, icon, label, dragging, onClick }: { id: string; icon: string; label: string; dragging: boolean; onClick: () => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  const hot = dragging && isOver;
+  return (
+    <button
+      ref={setNodeRef}
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 0, border: `0.5px solid ${hot ? "#D85A30" : "var(--color-border-secondary)"}`, borderRadius: "var(--border-radius-md)", background: hot ? "#D85A3018" : "var(--color-background-primary)", color: hot ? "#D85A30" : "var(--color-text-secondary)", fontSize: 15, cursor: "pointer", transition: "background 0.12s, color 0.12s, border-color 0.12s" }}
+    >
+      <i className={`ti ${icon}`} />
+    </button>
+  );
+}
+
+const WEEK_ARROWS = ["week-prev", "week-next"];
+
 export default function WorkWeekPage() {
   const { tasks, toggleDone, openModal, openEditModal, moveTask } = useWorkStore();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState<Task | null>(null);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const flipTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Date locale (pas UTC) : sinon « aujourd'hui » est faux entre minuit et 1-2 h.
   const TODAY_ISO = useMemo(() => formatISO(new Date()), []);
-  const weekISOs = useMemo(() => getWeekISOs(TODAY_ISO), [TODAY_ISO]);
+  const weekISOs = useMemo(() => getWeekISOs(addDaysISO(TODAY_ISO, weekOffset * 7)), [TODAY_ISO, weekOffset]);
 
   const weekGroups = useMemo(
     () =>
@@ -112,23 +134,42 @@ export default function WorkWeekPage() {
 
   const draggedTask = draggedId ? tasks.find((t) => t.id === draggedId) ?? null : null;
 
+  function stopFlipping() {
+    if (flipTimer.current) clearInterval(flipTimer.current);
+    flipTimer.current = null;
+  }
+  useEffect(() => stopFlipping, []);
+
   function handleDragStart(event: DragStartEvent) {
     setDraggedId(String(event.active.id));
   }
 
+  // Tâche gardée sur une flèche : la semaine change toutes les 0,7 s jusqu'à ce qu'on la sorte de la flèche.
+  function handleDragOver(event: DragOverEvent) {
+    stopFlipping();
+    const overId = event.over ? String(event.over.id) : null;
+    if (overId && WEEK_ARROWS.includes(overId)) {
+      const step = overId === "week-prev" ? -1 : 1;
+      flipTimer.current = setInterval(() => setWeekOffset((o) => o + step), 700);
+    }
+  }
+
   function handleDragEnd(event: DragEndEvent) {
+    stopFlipping();
     setDraggedId(null);
     const { active, over } = event;
-    if (!over) return;
+    if (!over || WEEK_ARROWS.includes(String(over.id))) return;
     moveTask(uid, String(active.id), String(over.id));
   }
 
   const totalTasks = weekGroups.reduce((sum, g) => sum + g.tasks.length, 0);
   const doneTasks  = weekGroups.reduce((sum, g) => sum + g.tasks.filter((t) => t.status === "done").length, 0);
 
+  const weekStart = new Date(weekISOs[0] + "T12:00:00Z");
   const weekEnd = new Date(weekISOs[6] + "T12:00:00Z");
   const MONTHS_FR = ["jan","fév","mar","avr","mai","juin","juil","août","sep","oct","nov","déc"];
-  const weekRange = `${new Date(weekISOs[0] + "T12:00:00Z").getUTCDate()} – ${weekEnd.getUTCDate()} ${MONTHS_FR[weekEnd.getUTCMonth()]}`;
+  const startMonth = weekStart.getUTCMonth() !== weekEnd.getUTCMonth() ? ` ${MONTHS_FR[weekStart.getUTCMonth()]}` : "";
+  const weekRange = `${weekStart.getUTCDate()}${startMonth} – ${weekEnd.getUTCDate()} ${MONTHS_FR[weekEnd.getUTCMonth()]}`;
 
   return (
     <div
@@ -142,22 +183,44 @@ export default function WorkWeekPage() {
         background: "var(--color-background-tertiary)",
       }}
     >
+      <DndContext
+        sensors={sensors}
+        collisionDetection={dayCollision}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => { stopFlipping(); setDraggedId(null); }}
+      >
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-        <div>
-          <h1 style={{ fontSize: 18, fontWeight: 500, color: "var(--color-text-primary)" }}>
-            Cette semaine
-          </h1>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <WeekArrow id="week-prev" icon="ti-chevron-left" label="Semaine précédente" dragging={draggedTask !== null} onClick={() => setWeekOffset((o) => o - 1)} />
+            <h1 style={{ fontSize: 18, fontWeight: 500, color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>
+              {weekLabelFR(weekISOs[0], TODAY_ISO)}
+            </h1>
+            <WeekArrow id="week-next" icon="ti-chevron-right" label="Semaine suivante" dragging={draggedTask !== null} onClick={() => setWeekOffset((o) => o + 1)} />
+            {weekOffset !== 0 && (
+              <button
+                onClick={() => setWeekOffset(0)}
+                style={{ padding: "3px 10px", border: "0.5px solid var(--color-border-secondary)", borderRadius: 20, background: "transparent", color: "var(--color-text-secondary)", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" }}
+              >
+                Aujourd&apos;hui
+              </button>
+            )}
+          </div>
           <p style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
             {weekRange} · {doneTasks}/{totalTasks} terminées
           </p>
           <p style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 4 }}>
-            <i className="ti ti-grip-vertical" style={{ fontSize: 12, verticalAlign: -2 }} /> pour changer une tâche de jour ·{" "}
+            <i className="ti ti-grip-vertical" style={{ fontSize: 12, verticalAlign: -2 }} /> pour changer une tâche de jour (garde-la sur ‹ › pour changer de semaine) ·{" "}
             <i className="ti ti-copy" style={{ fontSize: 12, verticalAlign: -2 }} /> pour la dupliquer
           </p>
         </div>
         <button
-          onClick={() => openModal(TODAY_ISO)}
+          onClick={() => openModal(weekOffset === 0 ? TODAY_ISO : weekISOs[0])}
+          title="Nouvelle tâche"
+          aria-label="Nouvelle tâche"
           style={{
             display: "flex",
             alignItems: "center",
@@ -174,19 +237,12 @@ export default function WorkWeekPage() {
           }}
         >
           <i className="ti ti-plus" style={{ fontSize: 14 }} />
-          Nouvelle tâche
+          <span className="label-desktop-only">Nouvelle tâche</span>
         </button>
       </div>
 
       {/* Tous les jours de la semaine : un clic sur un jour ajoute une tâche à cette date,
           et on peut y déposer une tâche glissée depuis un autre jour */}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={dayCollision}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-        onDragCancel={() => setDraggedId(null)}
-      >
       {weekGroups.map(({ iso, label, isToday, tasks: dayTasks }) => {
         const dayDone = dayTasks.filter((t) => t.status === "done").length;
         return (

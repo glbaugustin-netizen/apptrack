@@ -5,19 +5,14 @@ import { Modal } from "@/components/ui/Modal";
 import { Task } from "@/lib/types/task.types";
 import { useWorkStore } from "@/lib/store/work.store";
 import { useAuthStore } from "@/lib/store/auth.store";
+import { addDaysISO, weekLabelFR } from "@/lib/utils/date";
 
 const SHORT_DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const MONTHS_FR  = ["jan", "fév", "mar", "avr", "mai", "juin", "juil", "août", "sep", "oct", "nov", "déc"];
 
-function addDaysISO(iso: string, days: number): string {
-  const d = new Date(iso + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 interface DuplicateTaskModalProps {
   task: Task | null;
-  /** Lundi de la semaine affichée : on propose cette semaine et la suivante. */
+  /** Lundi de la semaine affichée : on propose cette semaine-là et la suivante. */
   weekStart: string;
   todayISO: string;
   onClose: () => void;
@@ -32,7 +27,7 @@ export function DuplicateTaskModal({ task, weekStart, todayISO, onClose }: Dupli
   useEffect(() => { setSelected([]); setSaving(false); }, [task?.id]);
 
   const weeks = [0, 1].map((w) => ({
-    label: w === 0 ? "Cette semaine" : "Semaine prochaine",
+    label: weekLabelFR(addDaysISO(weekStart, w * 7), todayISO),
     days: Array.from({ length: 7 }, (_, i) => addDaysISO(weekStart, w * 7 + i)),
   }));
 

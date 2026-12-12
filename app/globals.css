@@ -246,6 +246,11 @@ button:active {
     display: none;
   }
 
+  /* Texte de bouton masqué sur téléphone (l'icône suffit) */
+  .label-desktop-only {
+    display: none;
+  }
+
   /* Grilles : 4 colonnes → 2 colonnes */
   .grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;

@@ -67,3 +67,24 @@ export function formatMonthYear(date: Date): string {
   const name = MONTH_NAMES[date.getMonth()];
   return name.charAt(0).toUpperCase() + name.slice(1) + " " + date.getFullYear();
 }
+
+/** Décale une date « YYYY-MM-DD » de `days` jours (calcul sans fuseau). */
+export function addDaysISO(iso: string, days: number): string {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const SHORT_MONTHS_FR = ["jan", "fév", "mar", "avr", "mai", "juin", "juil", "août", "sep", "oct", "nov", "déc"];
+
+/** Nom de la semaine qui commence le lundi `mondayISO`, par rapport à aujourd'hui (« Semaine prochaine », « Semaine du 4 jan »…). */
+export function weekLabelFR(mondayISO: string, todayISO: string): string {
+  const today = new Date(todayISO + "T12:00:00Z");
+  const todayMonday = addDaysISO(todayISO, -((today.getUTCDay() + 6) % 7));
+  const weeks = Math.round((Date.parse(mondayISO) - Date.parse(todayMonday)) / (7 * 86400000));
+  if (weeks === 0) return "Cette semaine";
+  if (weeks === 1) return "Semaine prochaine";
+  if (weeks === -1) return "Semaine dernière";
+  const d = new Date(mondayISO + "T12:00:00Z");
+  return `Semaine du ${d.getUTCDate()} ${SHORT_MONTHS_FR[d.getUTCMonth()]}`;
+}
