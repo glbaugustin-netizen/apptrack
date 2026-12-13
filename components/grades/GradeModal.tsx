@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { useGradesStore, usePeriodGrades, defaultGradeDate, fmtNum, parseNum, parseGradeInput } from "@/lib/store/grades.store";
+import { useGradesStore, usePeriodGrades, defaultGradeDate, termOptions, dateInTerm, fmtNum, fmtDate, parseNum, parseGradeInput } from "@/lib/store/grades.store";
 import { useAuthStore } from "@/lib/store/auth.store";
 import { ACCENT, INPUT, LABEL, focusRing, PrimaryButton, SecondaryButton } from "./ui";
 
 export function GradeModal() {
-  const { gradeModal, subjects, closeGradeModal, addGrade, updateGrade } = useGradesStore();
+  const { gradeModal, subjects, years, closeGradeModal, addGrade, updateGrade } = useGradesStore();
   const { info } = usePeriodGrades();
+  // Trimestres proposés : celui en cours d'abord
+  const terms = termOptions(years);
   const uid = useAuthStore((s) => s.user?.uid ?? "");
   const editing = gradeModal?.editing ?? null;
   const subject = subjects.find((s) => s.id === gradeModal?.subjectId);
@@ -19,6 +21,7 @@ export function GradeModal() {
   const [optional, setOptional] = useState(false);
   const [coef, setCoef] = useState("1");
   const [date, setDate] = useState("");
+  const [termKey, setTermKey] = useState(""); // "" = aucun trimestre (date libre)
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
 
@@ -30,13 +33,32 @@ export function GradeModal() {
     setRescale(g?.rescale ?? true);
     setOptional(g?.optional ?? false);
     setCoef(g ? fmtNum(g.coefficient) : "1");
-    setDate(g?.date ?? defaultGradeDate(info));
+    if (g) {
+      // Modification : le trimestre qui contient la date de la note
+      setDate(g.date);
+      setTermKey(terms.find((t) => g.date >= t.start && g.date <= t.end)?.key ?? "");
+    } else if (terms.length > 0) {
+      // Nouvelle note : le trimestre en cours (premier de la liste), à une date qui en fait partie
+      setTermKey(terms[0].key);
+      setDate(dateInTerm(defaultGradeDate(null), terms[0]));
+    } else {
+      setTermKey("");
+      setDate(defaultGradeDate(info));
+    }
     setSaving(false);
     setError(false);
   }, [gradeModal]);
 
   const parsed = parseGradeInput(note);
   const c = parseNum(coef);
+
+  const term = terms.find((t) => t.key === termKey) ?? null;
+
+  function chooseTerm(key: string) {
+    setTermKey(key);
+    const t = terms.find((x) => x.key === key);
+    if (t) setDate((d) => dateInTerm(d, t));
+  }
 
   function validate(): string | null {
     if (!note.trim()) return null;
@@ -45,6 +67,7 @@ export function GradeModal() {
     if (parsed.value > parsed.outOf) return `La note dépasse son barème (${fmtNum(parsed.outOf)}).`;
     if (c === null || c <= 0) return "Le coefficient doit être un nombre positif.";
     if (!date) return "Choisis une date.";
+    if (term && (date < term.start || date > term.end)) return `La date doit être dans ${term.label.replace(" (en cours)", "")} (du ${fmtDate(term.start)} au ${fmtDate(term.end, { day: "numeric", month: "short", year: "numeric" })}).`;
     return null;
   }
   const message = validate();
@@ -139,10 +162,24 @@ export function GradeModal() {
         </span>
       </label>
 
+      {terms.length > 0 && (
+        <div>
+          <label htmlFor="grade-term" style={LABEL}>Trimestre</label>
+          <select
+            id="grade-term" value={termKey} onChange={(e) => chooseTerm(e.target.value)}
+            style={{ ...INPUT, cursor: "pointer" }}
+          >
+            {terms.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+            <option value="">Aucun trimestre (date libre)</option>
+          </select>
+        </div>
+      )}
+
       <div>
         <label htmlFor="grade-date" style={LABEL}>Date</label>
         <input
           id="grade-date" type="date" value={date} onChange={(e) => setDate(e.target.value)}
+          min={term?.start} max={term?.end}
           style={INPUT} {...focusRing} onKeyDown={onEnter}
         />
       </div>

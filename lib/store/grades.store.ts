@@ -239,6 +239,31 @@ export function usePeriodGrades(): { grades: Grade[]; info: ReturnType<typeof pe
   return { grades: gradesInPeriod(grades, info), info };
 }
 
+export interface TermOption { key: string; label: string; start: string; end: string; current: boolean }
+
+/**
+ * Trimestres à proposer pour une note : celui d'aujourd'hui en premier, puis les autres
+ * de la même année, puis ceux des autres années (les plus récentes d'abord).
+ */
+export function termOptions(years: SchoolYear[]): TermOption[] {
+  const today = formatISO(new Date());
+  const all = years.flatMap((y) => y.terms.map((t) => ({
+    key: `${y.id}:${t.id}`, yearId: y.id, label: `${t.name} · ${y.name}`, start: t.start, end: t.end, current: t.start <= today && today <= t.end,
+  })));
+  const cur = all.find((o) => o.current);
+  const yearOrder = (id: string) => (cur && id === cur.yearId ? -1 : years.findIndex((y) => y.id === id));
+  return all
+    .slice()
+    .sort((a, b) => Number(b.current) - Number(a.current) || yearOrder(a.yearId) - yearOrder(b.yearId) || a.start.localeCompare(b.start))
+    .map(({ key, label, start, end, current }) => ({ key, label: current ? `${label} (en cours)` : label, start, end, current }));
+}
+
+/** Date à garder ou proposer dans un trimestre : la date actuelle si elle y est, sinon aujourd'hui, sinon le bord le plus proche. */
+export function dateInTerm(date: string, term: { start: string; end: string }): string {
+  if (date && date >= term.start && date <= term.end) return date;
+  return defaultGradeDate({ from: term.start, to: term.end });
+}
+
 /** Date proposée pour une nouvelle note : aujourd'hui, ou la fin de la période choisie si aujourd'hui n'en fait pas partie. */
 export function defaultGradeDate(info: { from: string; to: string } | null): string {
   const today = formatISO(new Date());
