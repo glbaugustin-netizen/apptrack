@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useCalendarStore } from "@/lib/store/calendar.store";
 import { CalendarEvent, CATEGORY_CONFIG } from "@/lib/types/event.types";
 import { formatISO } from "@/lib/utils/date";
@@ -9,8 +9,10 @@ const TODAY = formatISO(new Date());
 const MONTH_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const DAY_SHORT = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const HOUR_HEIGHT = 48;
-const START_HOUR = 7;
-const END_HOUR = 22;
+// Toute la journée, de 0 h à 24 h ; la vue s'ouvre vers 7 h (ou l'heure actuelle aujourd'hui).
+const START_HOUR = 0;
+const END_HOUR = 23;
+const SCROLL_TO_HOUR = 7;
 
 function toISO(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -51,6 +53,8 @@ function slotTime(slot: number): string {
 function eventHeightPx(startAt: string, endAt: string): number {
   const [sh, sm] = startAt.slice(11, 16).split(":").map(Number);
   const [eh, em] = endAt.slice(11, 16).split(":").map(Number);
+  // Fin un autre jour (après minuit) : on s'arrête en bas de la journée.
+  if (endAt.slice(0, 10) > startAt.slice(0, 10)) return Math.max((24 - (sh + sm / 60)) * HOUR_HEIGHT, 20);
   return Math.max(((eh + em / 60) - (sh + sm / 60)) * HOUR_HEIGHT, 20);
 }
 
@@ -90,6 +94,15 @@ export function WeekView() {
   const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => i + START_HOUR);
   const totalHeight = hours.length * HOUR_HEIGHT;
   const [hover, setHover] = useState<{ date: string; slot: number } | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  // À l'ouverture (et quand on change de jour/semaine) : défile jusqu'à 7 h, ou une heure avant maintenant si on regarde aujourd'hui.
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const hour = weekDates.includes(formatISO(new Date())) ? Math.max(new Date().getHours() - 1, 0) : SCROLL_TO_HOUR;
+    el.scrollTop = (hour - START_HOUR) * HOUR_HEIGHT;
+  }, [mondayDate]);
 
   const eventsByDate = new Map<string, CalendarEvent[]>();
   for (const ev of events) {
@@ -99,7 +112,7 @@ export function WeekView() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "100%" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Header */}
       <div style={{
         display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -154,7 +167,8 @@ export function WeekView() {
       </div>
 
       {/* Time grid */}
-      <div style={{ overflowY: "auto" }}>
+      {/* Grille des heures : défile seule, l'en-tête reste visible */}
+      <div ref={gridRef} style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
         <div style={{ display: "grid", gridTemplateColumns: "48px repeat(7, minmax(0, 1fr))" }}>
           {/* Hour labels */}
           <div>
