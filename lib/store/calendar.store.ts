@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { collection, getDocs, doc, setDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc, deleteDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { CalendarEvent } from "@/lib/types/event.types";
 
@@ -30,6 +30,8 @@ interface CalendarState {
   addEvent: (uid: string, data: Omit<CalendarEvent, "id" | "createdAt">) => Promise<void>;
   updateEvent: (uid: string, id: string, updates: Partial<Omit<CalendarEvent, "id" | "createdAt">>) => Promise<void>;
   deleteEvent: (uid: string, id: string) => Promise<void>;
+  /** Nouveaux horaires de plusieurs événements d'un coup (glisser-déposer dans le calendrier). */
+  moveEvents: (uid: string, changes: { id: string; startAt: string; endAt: string }[]) => Promise<void>;
 }
 
 export const useCalendarStore = create<CalendarState>((set, get) => ({
@@ -86,5 +88,16 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
   deleteEvent: async (uid, id) => {
     await deleteDoc(doc(db, "users", uid, "events", id));
     set((s) => ({ events: s.events.filter((e) => e.id !== id) }));
+  },
+
+  moveEvents: async (uid, changes) => {
+    const byId = new Map(changes.map((c) => [c.id, c]));
+    set((s) => ({ events: s.events.map((e) => {
+      const c = byId.get(e.id);
+      return c ? { ...e, startAt: c.startAt, endAt: c.endAt } : e;
+    }) }));
+    const batch = writeBatch(db);
+    for (const c of changes) batch.update(doc(db, "users", uid, "events", c.id), { startAt: c.startAt, endAt: c.endAt });
+    await batch.commit();
   },
 }));

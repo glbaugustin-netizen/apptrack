@@ -188,6 +188,42 @@ button:active {
   display: none;
 }
 
+/* Calendrier : bords d'un événement qu'on tire pour changer son début ou sa fin */
+.ev-block {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ev-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 7px;
+  cursor: ns-resize;
+  z-index: 1;
+}
+.ev-handle-top { top: 0; }
+.ev-handle-bottom { bottom: 0; }
+.ev-handle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 18px;
+  height: 2px;
+  margin-left: -9px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.ev-handle-top::after { top: 2px; }
+.ev-handle-bottom::after { bottom: 2px; }
+.ev-block:hover .ev-handle::after { opacity: 0.5; }
+@media (pointer: coarse) {
+  .ev-handle { height: 10px; }
+  .ev-handle::after { opacity: 0.35; }
+}
+
 /* Variante courte d'un texte, affichée seulement sur téléphone (voir .label-desktop-only) */
 .label-mobile-only {
   display: none;

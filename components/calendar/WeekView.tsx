@@ -4,6 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import { useCalendarStore } from "@/lib/store/calendar.store";
 import { CalendarEvent, CATEGORY_CONFIG } from "@/lib/types/event.types";
 import { formatISO } from "@/lib/utils/date";
+import { useAuthStore } from "@/lib/store/auth.store";
+import { useEventDrag, canResizeEnd } from "./useEventDrag";
 
 const TODAY = formatISO(new Date());
 const MONTH_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
@@ -87,7 +89,8 @@ function ViewToggle({ activeView, setView }: { activeView: string; setView: (v: 
 }
 
 export function WeekView() {
-  const { events, displayedDate, activeView, navigate, goToToday, openModal, openEditModal, setView } = useCalendarStore();
+  const { events, displayedDate, activeView, navigate, goToToday, openModal, openEditModal, setView, moveEvents } = useCalendarStore();
+  const uid = useAuthStore((s) => s.user?.uid ?? "");
   const weekDates = getWeekDates(displayedDate);
   const mondayDate = weekDates[0];
   const mondayMonth = parseInt(mondayDate.slice(5, 7));
@@ -96,6 +99,13 @@ export function WeekView() {
   const totalHeight = hours.length * HOUR_HEIGHT;
   const [hover, setHover] = useState<{ date: string; slot: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const drag = useEventDrag({
+    events,
+    hourHeight: HOUR_HEIGHT,
+    scrollRef: gridRef,
+    getColumns: () => Array.from(gridRef.current?.querySelectorAll<HTMLElement>("[data-cal-date]") ?? []).map((el) => ({ date: el.dataset.calDate!, rect: el.getBoundingClientRect() })),
+    onCommit: (changes) => moveEvents(uid, changes),
+  });
 
   // À l'ouverture (et quand on change de jour/semaine) : défile jusqu'à 7 h, ou une heure avant maintenant si on regarde aujourd'hui.
   useEffect(() => {
@@ -106,7 +116,8 @@ export function WeekView() {
   }, [mondayDate]);
 
   const eventsByDate = new Map<string, CalendarEvent[]>();
-  for (const ev of events) {
+  // Pendant un glisser, les événements s'affichent à leurs horaires (et jour) provisoires.
+  for (const ev of events.map(drag.shown)) {
     const date = ev.startAt.slice(0, 10);
     if (!eventsByDate.has(date)) eventsByDate.set(date, []);
     eventsByDate.get(date)!.push(ev);
@@ -191,6 +202,7 @@ export function WeekView() {
               // Cliquer sur un créneau libre crée un événement ce jour-là, à cette heure
               <div
                 key={date}
+                data-cal-date={date}
                 onClick={(e) => openModal(date, slotTime(slotAt(e)))}
                 onMouseMove={(e) => setHover({ date, slot: slotAt(e) })}
                 onMouseLeave={() => setHover(null)}
@@ -200,24 +212,40 @@ export function WeekView() {
                 {hours.map((h) => (
                   <div key={h} style={{ position: "absolute", top: (h - START_HOUR) * HOUR_HEIGHT, left: 0, right: 0, height: "0.5px", background: "var(--color-border-tertiary)" }} />
                 ))}
-                {hover?.date === date && (
+                {hover?.date === date && !drag.dragging && (
                   <div style={{ position: "absolute", left: 2, right: 2, top: hover.slot * SLOT_HEIGHT + 1, height: SLOT_HEIGHT - 2, borderRadius: 3, background: "#378ADD14", border: "1px dashed #378ADD88", display: "flex", alignItems: "center", gap: 3, padding: "0 4px", fontSize: 10, color: "#378ADD", overflow: "hidden", whiteSpace: "nowrap", pointerEvents: "none" }}>
                     <i className="ti ti-plus" style={{ fontSize: 10 }} />
                     {slotTime(hover.slot)}
                   </div>
                 )}
-                {dayEvents.map((ev) => {
+                {dayEvents.map((shownEv) => {
+                  const ev = events.find((e) => e.id === shownEv.id) ?? shownEv;
                   const cat = CATEGORY_CONFIG[ev.category];
+                  const h = eventHeightPx(shownEv.startAt, shownEv.endAt);
+                  const isDragged = drag.dragging?.id === ev.id;
+                  const pushed = !!drag.dragging && !isDragged && !!drag.preview?.has(ev.id);
                   return (
                     <div
                       key={ev.id}
+                      className="ev-block"
+                      onPointerDown={(e) => drag.onPointerDown(ev, "move", e)}
                       onClick={(e) => { e.stopPropagation(); openEditModal(ev); }}
                       onMouseMove={(e) => { e.stopPropagation(); setHover(null); }}
-                      title={`Modifier « ${ev.title} »`}
-                      style={{ position: "absolute", left: 2, right: 2, top: eventTopPx(ev.startAt), height: eventHeightPx(ev.startAt, ev.endAt), background: cat.bg, borderLeft: `2px solid ${ev.color}`, borderRadius: 3, padding: "2px 4px", overflow: "hidden", cursor: "pointer" }}
+                      title={`« ${ev.title} » : clique pour modifier, glisse pour déplacer`}
+                      style={{
+                        position: "absolute", left: 2, right: 2, top: eventTopPx(shownEv.startAt), height: h,
+                        background: cat.bg, color: cat.text, borderLeft: `2px solid ${ev.color}`, borderRadius: 3, padding: "2px 4px", overflow: "hidden",
+                        cursor: isDragged ? (drag.dragging?.mode === "move" ? "grabbing" : "ns-resize") : "pointer",
+                        zIndex: isDragged ? 3 : pushed ? 2 : 1,
+                        outline: isDragged || pushed ? `1.5px solid ${ev.color}` : "none",
+                        opacity: isDragged ? 0.92 : 1,
+                        transition: drag.dragging && !isDragged ? "top 120ms ease, height 120ms ease" : "none",
+                      }}
                     >
+                      {h >= 32 && <div className="ev-handle ev-handle-top" onPointerDown={(e) => drag.onPointerDown(ev, "start", e)} title="Tire pour changer l'heure de début" />}
+                      {canResizeEnd(ev) && <div className="ev-handle ev-handle-bottom" onPointerDown={(e) => drag.onPointerDown(ev, "end", e)} title="Tire pour changer l'heure de fin" />}
                       <div style={{ fontSize: 10, fontWeight: 500, color: cat.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ev.title}</div>
-                      <div style={{ fontSize: 9, color: cat.text, opacity: 0.8 }}>{ev.startAt.slice(11, 16)}</div>
+                      <div style={{ fontSize: 9, color: cat.text, opacity: 0.8 }}>{shownEv.startAt.slice(11, 16)}{isDragged ? ` – ${shownEv.endAt.slice(11, 16)}` : ""}</div>
                     </div>
                   );
                 })}
