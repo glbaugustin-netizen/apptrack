@@ -137,6 +137,7 @@ button:active {
   transition: opacity 0.15s, color 0.15s;
 }
 .project-row:hover .row-action,
+.lp-row:hover .row-action,
 .row-action:focus-visible {
   opacity: 1;
 }
@@ -289,7 +290,7 @@ button:active {
     z-index: 100;
     align-items: center;
     justify-content: space-around;
-    padding: 0 8px;
+    padding: 0 2px;
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 

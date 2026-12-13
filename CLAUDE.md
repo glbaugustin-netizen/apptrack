@@ -102,6 +102,7 @@ Dossiers **non suivis par git**, à connaître mais à ne pas confondre avec l'a
 | `subjects` | name, color, coefficient, createdAt (matières) |
 | `grades` | subjectId, title, value, outOf, rescale, optional, coefficient, date, review, notes, createdAt |
 | `skills` | name, emoji, description, unlocked, parentId (`null` = branche principale), order, color, createdAt |
+| `longProjects` | name, description, color, status (`active`/`paused`/`done`), deadline (YYYY-MM-DD ou `null`), steps[] (`{ id, name, tasks: [{ id, title, done, dueDate, doneAt }] }`), createdAt — projets long terme (déc. 2026), à ne pas confondre avec `projects` du Time Tracker |
 | `schoolYears` | name, terms[] (`{ id, name, start, end }`, dates YYYY-MM-DD incluses), createdAt — années scolaires et trimestres du module notes (déc. 2026) |
 
 Champs ajoutés après coup : les stores remplissent des valeurs par défaut au chargement pour les vieux
@@ -120,7 +121,7 @@ Garder ce principe pour ne jamais casser les données existantes de l'utilisateu
 - Style : variables CSS (`--color-background-primary`, `--color-text-secondary`, `--border-radius-md`…)
   redéfinies sous `.dark`. Charte d'origine dans `document_tech/CHARTE_GRAPHIQUE.md` (flat, bordures 0,5 px,
   pas d'ombres, poids 400/500). Le module Compétences s'en écarte volontairement (fond noir, néon).
-- Couleur d'accent par module : Habitudes violet `#7F77DD`, Travail corail `#D85A30`, Calendrier bleu
+- Couleur d'accent par module : Habitudes violet `#7F77DD`, Travail corail `#D85A30`, Projets bleu-vert `#0E9AA7`, Calendrier bleu
   `#378ADD`, Time Tracker vert `#1D9E75`, Tracking rose `#D4537E`, Compétences ambre `#BA7517`.
 
 ## 7. Les modules et leurs règles métier
@@ -130,6 +131,11 @@ Garder ce principe pour ne jamais casser les données existantes de l'utilisateu
 **Travail** (`/work`) : tâches du jour (glisser-déposer pour l'ordre, filtres de statut), vue semaine en bas
 où **cliquer sur un jour ouvre l'ajout de tâche à cette date** ; `/work/week` affiche les 7 jours avec un
 bouton « Ajouter » chacun ; backlog = tâches sans date ; stats.
+
+**Projets** (`/projects`, déc. 2026) : projets long terme découpés en étapes, chaque étape ayant ses tâches
+(séparées des tâches de Travail, choix de l'utilisateur). Avancement = tâches faites / total ; étape en cours =
+première étape pas finie ; statut en cours / en pause / terminé ; échéance facultative. Tout le projet tient dans
+un document (`lib/store/longProjects.store.ts`). Accent bleu-vert `#0E9AA7`.
 
 **Calendrier** (`/calendar`) : vues mois / semaine / jour, événements par catégorie.
 

@@ -1,8 +1,10 @@
-export type ModuleId = "habits" | "work" | "calendar" | "tracker" | "grades" | "skills";
+export type ModuleId = "habits" | "work" | "projects" | "calendar" | "tracker" | "grades" | "skills";
 
 export interface Module {
   id: ModuleId;
   label: string;
+  /** Libellé court de la barre du bas sur téléphone (sinon label). */
+  shortLabel?: string;
   icon: string;
   accent: string;
   accentPastel: string;
@@ -30,6 +32,15 @@ export const MODULES: Module[] = [
     path: "/work",
   },
   {
+    id: "projects",
+    label: "Projets",
+    icon: "ti-flag-3",
+    accent: "#0E9AA7",
+    accentPastel: "#DFF3F4",
+    accentDark: "#0A6E77",
+    path: "/projects",
+  },
+  {
     id: "calendar",
     label: "Calendrier",
     icon: "ti-calendar",
@@ -41,6 +52,7 @@ export const MODULES: Module[] = [
   {
     id: "tracker",
     label: "Time Tracker",
+    shortLabel: "Tracker",
     icon: "ti-clock",
     accent: "#1D9E75",
     accentPastel: "#E1F5EE",

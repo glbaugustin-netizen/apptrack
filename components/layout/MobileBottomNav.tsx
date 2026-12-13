@@ -29,8 +29,8 @@ export function MobileBottomNav() {
             }}
           >
             <i className={`ti ${module.icon}`} style={{ fontSize: 22 }} />
-            <span style={{ fontSize: 10, fontWeight: isActive ? 600 : 400 }}>
-              {module.label}
+            <span style={{ fontSize: 9.5, fontWeight: isActive ? 600 : 400, whiteSpace: "nowrap" }}>
+              {module.shortLabel ?? module.label}
             </span>
           </Link>
         );

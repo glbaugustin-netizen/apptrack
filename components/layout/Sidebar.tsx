@@ -9,6 +9,7 @@ import { CalendarSidebar } from "@/components/calendar/CalendarSidebar";
 import { TrackerSidebar } from "@/components/tracker/TrackerSidebar";
 import { GradesSidebar } from "@/components/grades/GradesSidebar";
 import { SkillsSidebar } from "@/components/skills/SkillsSidebar";
+import { ProjectsSidebar } from "@/components/projects/ProjectsSidebar";
 
 interface SidebarItemProps {
   href: string;
@@ -151,6 +152,7 @@ export function Sidebar({ activeModule }: SidebarProps) {
       {activeModule.id === "tracker" && <TrackerSidebar />}
       {activeModule.id === "grades" && <GradesSidebar />}
       {activeModule.id === "skills" && <SkillsSidebar />}
+      {activeModule.id === "projects" && <ProjectsSidebar />}
     </aside>
   );
 }

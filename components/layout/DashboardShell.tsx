@@ -14,6 +14,7 @@ import { useCalendarStore } from "@/lib/store/calendar.store";
 import { useTrackerStore } from "@/lib/store/tracker.store";
 import { useGradesStore } from "@/lib/store/grades.store";
 import { useSkillsStore } from "@/lib/store/skills.store";
+import { useLongProjectsStore } from "@/lib/store/longProjects.store";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -28,6 +29,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const loadTracker = useTrackerStore((s) => s.load);
   const loadGrades = useGradesStore((s) => s.load);
   const loadSkills = useSkillsStore((s) => s.load);
+  const loadLongProjects = useLongProjectsStore((s) => s.load);
 
   useEffect(() => {
     const unsub = init((uid) => {
@@ -38,6 +40,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       loadTracker(uid);
       loadGrades(uid);
       loadSkills(uid);
+      loadLongProjects(uid);
     });
     return unsub;
   }, []);
