@@ -16,7 +16,7 @@ function googleError(code: string): string | null {
     case "auth/account-exists-with-different-credential":
       return "Un compte existe déjà avec cet e-mail : connecte-toi avec ton e-mail et ton mot de passe.";
     case "auth/unauthorized-domain":
-      return "Ce site n'est pas autorisé pour la connexion Google : ajoute son adresse dans Firebase → Authentication → Paramètres → Domaines autorisés.";
+      return `Ce site n'est pas autorisé pour la connexion Google : ajoute « ${typeof window !== "undefined" ? window.location.hostname : "l'adresse du site"} » dans Firebase → Authentication → Paramètres → Domaines autorisés.`;
     case "auth/operation-not-allowed":
       return "La connexion Google n'est pas activée dans Firebase.";
     case "auth/network-request-failed":
