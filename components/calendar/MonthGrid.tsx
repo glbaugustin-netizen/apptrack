@@ -79,13 +79,13 @@ export function MonthGrid() {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {/* Header */}
-      <div style={{
-        display: "flex", alignItems: "center", justifyContent: "space-between",
+      <div className="cal-header" style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", rowGap: 10, columnGap: 8,
         padding: "14px 20px 12px",
         borderBottom: "0.5px solid var(--color-border-tertiary)",
         background: "var(--color-background-primary)",
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="cal-header-nav" style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           <button
             onClick={() => navigate("prev")}
             style={{ width: 28, height: 28, border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14 }}
@@ -104,18 +104,18 @@ export function MonthGrid() {
           >
             Aujourd&apos;hui
           </button>
-          <span style={{ fontSize: 16, fontWeight: 500, color: "var(--color-text-primary)" }}>
+          <span className="cal-header-title" style={{ fontSize: 16, fontWeight: 500, color: "var(--color-text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
             {MONTH_FR[month - 1]} {year}
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="cal-header-actions" style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <ViewToggle activeView={activeView} setView={setView} />
           <button
             onClick={() => openModal()}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", background: "#378ADD", color: "#fff", border: "none", borderRadius: "var(--border-radius-md)", fontSize: 13, cursor: "pointer", fontWeight: 500 }}
           >
             <i className="ti ti-plus" style={{ fontSize: 14 }} />
-            Nouvel événement
+            <span className="label-desktop-only">Nouvel événement</span>
           </button>
         </div>
       </div>

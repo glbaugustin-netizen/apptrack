@@ -188,6 +188,11 @@ button:active {
   display: none;
 }
 
+/* Variante courte d'un texte, affichée seulement sur téléphone (voir .label-desktop-only) */
+.label-mobile-only {
+  display: none;
+}
+
 .topbar-hamburger {
   display: none !important;
 }
@@ -264,6 +269,25 @@ button:active {
   /* Texte de bouton masqué sur téléphone (l'icône suffit) */
   .label-desktop-only {
     display: none;
+  }
+
+  .label-mobile-only {
+    display: inline;
+  }
+
+  /* En-tête du calendrier : navigation + date sur une ligne, vues + « + » sur la suivante */
+  .cal-header {
+    padding: 10px 12px !important;
+  }
+  .cal-header-nav,
+  .cal-header-actions {
+    width: 100%;
+  }
+  .cal-header-actions {
+    justify-content: space-between;
+  }
+  .cal-header-title {
+    font-size: 15px !important;
   }
 
   /* Grilles : 4 colonnes → 2 colonnes */

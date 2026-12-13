@@ -7,6 +7,7 @@ import { formatISO } from "@/lib/utils/date";
 
 const TODAY = formatISO(new Date());
 const MONTH_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const MONTH_SHORT_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const DAY_SHORT = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const HOUR_HEIGHT = 48;
 // Toute la journée, de 0 h à 24 h ; la vue s'ouvre vers 7 h (ou l'heure actuelle aujourd'hui).
@@ -114,14 +115,14 @@ export function WeekView() {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Header */}
-      <div style={{
-        display: "flex", alignItems: "center", justifyContent: "space-between",
+      <div className="cal-header" style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", rowGap: 10, columnGap: 8,
         padding: "14px 20px 12px",
         borderBottom: "0.5px solid var(--color-border-tertiary)",
         background: "var(--color-background-primary)",
         flexShrink: 0,
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="cal-header-nav" style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           <button onClick={() => navigate("prev")} style={{ width: 28, height: 28, border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14 }}>
             <i className="ti ti-chevron-left" />
           </button>
@@ -131,15 +132,16 @@ export function WeekView() {
           <button onClick={goToToday} style={{ padding: "4px 10px", border: "0.5px solid var(--color-border-tertiary)", borderRadius: "var(--border-radius-md)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 12 }}>
             Aujourd&apos;hui
           </button>
-          <span style={{ fontSize: 16, fontWeight: 500, color: "var(--color-text-primary)" }}>
-            Semaine du {parseInt(mondayDate.slice(8))} {MONTH_FR[mondayMonth - 1]} {mondayYear}
+          <span className="cal-header-title" style={{ fontSize: 16, fontWeight: 500, color: "var(--color-text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+            <span className="label-desktop-only">Semaine du {parseInt(mondayDate.slice(8))} {MONTH_FR[mondayMonth - 1]} {mondayYear}</span>
+            <span className="label-mobile-only">Semaine du {parseInt(mondayDate.slice(8))} {MONTH_SHORT_FR[mondayMonth - 1]}</span>
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="cal-header-actions" style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <ViewToggle activeView={activeView} setView={setView} />
           <button onClick={() => openModal()} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", background: "#378ADD", color: "#fff", border: "none", borderRadius: "var(--border-radius-md)", fontSize: 13, cursor: "pointer", fontWeight: 500 }}>
             <i className="ti ti-plus" style={{ fontSize: 14 }} />
-            Nouvel événement
+            <span className="label-desktop-only">Nouvel événement</span>
           </button>
         </div>
       </div>
