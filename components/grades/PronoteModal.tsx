@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { useGradesStore, sortGrades, subjectAverage, gradeTitle, fmtAvg, fmtNum, type GradeSync } from "@/lib/store/grades.store";
+import { useGradesStore, usePeriodGrades, defaultGradeDate, sortGrades, subjectAverage, gradeTitle, fmtAvg, fmtNum, type GradeSync } from "@/lib/store/grades.store";
 import { useAuthStore } from "@/lib/store/auth.store";
 import { parsePronoteCalculation, planPronoteSync, type SyncRow } from "@/lib/pronote";
-import { formatISO } from "@/lib/utils/date";
 import type { Grade } from "@/lib/types/grade.types";
 import { ACCENT, INPUT, focusRing, PrimaryButton, SecondaryButton } from "./ui";
 
@@ -42,7 +41,9 @@ function RowView({ row }: { row: SyncRow }) {
 
 /** Colle le détail du calcul de Pronote : les barèmes, coefs et « ramenée sur 20 » des notes sont corrigés d'un coup. */
 export function PronoteModal() {
-  const { pronoteModal, subjects, grades, closePronoteModal, syncGrades } = useGradesStore();
+  const { pronoteModal, subjects, closePronoteModal, syncGrades } = useGradesStore();
+  // Le détail du calcul de Pronote porte sur une période : on compare aux notes de la période choisie
+  const { grades, info } = usePeriodGrades();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
   const subjectId = pronoteModal?.subjectId ?? "";
   const subject = subjects.find((s) => s.id === subjectId);
@@ -69,7 +70,7 @@ export function PronoteModal() {
   let sync: GradeSync | null = null;
   let resultAverage: number | null = null;
   if (plan) {
-    const today = formatISO(new Date());
+    const today = defaultGradeDate(info);
     const next: GradeSync = {
       update: plan.rows.flatMap((r) => (r.grade && r.changes.length ? [{ id: r.grade.id, updates: { outOf: r.term.outOf, coefficient: r.term.coefficient, rescale: r.term.rescale } }] : [])),
       create: plan.rows.filter((r) => !r.grade).reverse().map((r) => ({ title: `Note Pronote (${fmtNum(r.term.value)}/${fmtNum(r.term.outOf)})`, date: today, optional: false, ...r.term })),

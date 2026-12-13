@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { useGradesStore, fmtNum, parseNum, parseGradeInput } from "@/lib/store/grades.store";
+import { useGradesStore, usePeriodGrades, defaultGradeDate, fmtNum, parseNum, parseGradeInput } from "@/lib/store/grades.store";
 import { useAuthStore } from "@/lib/store/auth.store";
-import { formatISO } from "@/lib/utils/date";
 import { ACCENT, INPUT, LABEL, focusRing, PrimaryButton, SecondaryButton } from "./ui";
 
 export function GradeModal() {
   const { gradeModal, subjects, closeGradeModal, addGrade, updateGrade } = useGradesStore();
+  const { info } = usePeriodGrades();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
   const editing = gradeModal?.editing ?? null;
   const subject = subjects.find((s) => s.id === gradeModal?.subjectId);
@@ -30,7 +30,7 @@ export function GradeModal() {
     setRescale(g?.rescale ?? true);
     setOptional(g?.optional ?? false);
     setCoef(g ? fmtNum(g.coefficient) : "1");
-    setDate(g?.date ?? formatISO(new Date()));
+    setDate(g?.date ?? defaultGradeDate(info));
     setSaving(false);
     setError(false);
   }, [gradeModal]);

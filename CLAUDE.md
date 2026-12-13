@@ -99,6 +99,7 @@ Dossiers **non suivis par git**, à connaître mais à ne pas confondre avec l'a
 | `subjects` | name, color, coefficient, createdAt (matières) |
 | `grades` | subjectId, title, value, outOf, rescale, optional, coefficient, date, review, notes, createdAt |
 | `skills` | name, emoji, description, unlocked, parentId (`null` = branche principale), order, color, createdAt |
+| `schoolYears` | name, terms[] (`{ id, name, start, end }`, dates YYYY-MM-DD incluses), createdAt — années scolaires et trimestres du module notes (déc. 2026) |
 
 Champs ajoutés après coup : les stores remplissent des valeurs par défaut au chargement pour les vieux
 documents (`grades` : `rescale: true`, `optional: false` ; `skills` : `emoji: ""`, `unlocked: true`…).
@@ -149,6 +150,11 @@ bouton « Ajouter » chacun ; backlog = tâches sans date ; stats.
   `lib/pronote.ts` le lit (deux écritures : avec barèmes « … × 20 = », ou notes sur 20 avec la somme des coefs
   en bas ; repères `(r)`, `(nf)`…), associe chaque terme à une note de même valeur et corrige barème / coef /
   « ramenée », crée les manquantes, propose de supprimer celles en trop, en un seul lot Firestore.
+
+- **Années et trimestres** (`schoolYears`) : une note est rangée dans le trimestre qui contient sa **date**
+  (aucun champ sur la note). Barre de période (`PeriodBar`) : année, puis T1/T2/T3/Année, ou « Toutes les notes » ;
+  au chargement, le trimestre d'aujourd'hui. Moyennes, graphique, détail du calcul et synchro Pronote suivent
+  la période (`usePeriodGrades`). Moyenne « Année » = toutes les notes de l'année (pas la moyenne des trimestres).
 
 **Compétences** (`/skills`) : arbre de compétences style jeu vidéo (référence visuelle : arbre d'atouts néon
 type Cyberpunk 2077).

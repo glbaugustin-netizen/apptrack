@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useGradesStore, subjectAverage, countedGrades, sortGrades, onTwenty, gradeTitle, fmtAvg, fmtNum, fmtDate } from "@/lib/store/grades.store";
+import { useGradesStore, usePeriodGrades, subjectAverage, countedGrades, sortGrades, onTwenty, gradeTitle, fmtAvg, fmtNum, fmtDate } from "@/lib/store/grades.store";
 import { useAuthStore } from "@/lib/store/auth.store";
 import { Grade } from "@/lib/types/grade.types";
 import { GradeEvolutionChart, EvolutionLegend, type EvolutionPoint } from "@/components/grades/GradeEvolutionChart";
+import { PeriodBar } from "@/components/grades/PeriodBar";
 import { CARD, CARD_TITLE, ConfirmDeleteButton, Delta, PageLoading, PageMessage, PrimaryButton, SecondaryButton } from "@/components/grades/ui";
 
 const TILE: React.CSSProperties = {
@@ -123,7 +124,8 @@ function GradeRow({ grade, prev, href, first, counted }: { grade: Grade; prev: G
 export default function SubjectPage({ params }: { params: { subjectId: string } }) {
   const router = useRouter();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
-  const { subjects, grades, loaded, openSubjectModal, openGradeModal, openPronoteModal, deleteSubject } = useGradesStore();
+  const { subjects, loaded, openSubjectModal, openGradeModal, openPronoteModal, deleteSubject } = useGradesStore();
+  const { grades, info } = usePeriodGrades(); // notes de la période choisie
   const [leaving, setLeaving] = useState(false);
 
   const subject = subjects.find((s) => s.id === params.subjectId);
@@ -197,10 +199,12 @@ export default function SubjectPage({ params }: { params: { subjectId: string } 
         </div>
       </div>
 
+      <PeriodBar />
+
       {list.length === 0 || avg === null || !best ? (
         <PageMessage
           icon="ti-chart-line"
-          title={`Aucune note en ${subject.name}`}
+          title={info ? `Aucune note en ${subject.name} · ${info.label}` : `Aucune note en ${subject.name}`}
           text="Ajoute tes notes pour suivre ton évolution d'une éval à l'autre et noter ce que tu dois revoir, ou colle le détail du calcul de Pronote."
           action={
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>

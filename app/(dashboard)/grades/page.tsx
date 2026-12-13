@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useGradesStore, subjectAverage, generalAverage, sortSubjects, fmtAvg, fmtNum } from "@/lib/store/grades.store";
+import { useGradesStore, usePeriodGrades, subjectAverage, generalAverage, sortSubjects, fmtAvg, fmtNum } from "@/lib/store/grades.store";
+import { PeriodBar } from "@/components/grades/PeriodBar";
 import { Subject } from "@/lib/types/grade.types";
 import { CARD, CARD_TITLE, PageLoading, PageMessage, PrimaryButton } from "@/components/grades/ui";
 
@@ -68,7 +69,9 @@ function Highlight({ icon, label, row }: { icon: string; label: string; row: Row
 }
 
 export default function GradesOverviewPage() {
-  const { subjects, grades, loaded, loadError, openSubjectModal } = useGradesStore();
+  const { subjects, loaded, loadError, openSubjectModal } = useGradesStore();
+  // Notes de la période choisie (trimestre, année ou toutes)
+  const { grades, info } = usePeriodGrades();
 
   if (!loaded) return <PageLoading />;
 
@@ -91,6 +94,8 @@ export default function GradesOverviewPage() {
         </p>
       </div>
 
+      {!loadError && <PeriodBar />}
+
       {loadError ? (
         <PageMessage
           icon="ti-cloud-off"
@@ -107,7 +112,7 @@ export default function GradesOverviewPage() {
       ) : (
         <>
           <div style={CARD}>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 4 }}>Moyenne générale</div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 4 }}>Moyenne générale{info ? ` · ${info.label}` : ""}</div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
               <span style={{ fontSize: 40, fontWeight: 500, lineHeight: 1.1, color: general !== null ? "var(--color-text-primary)" : "var(--color-text-tertiary)" }}>
                 {general !== null ? fmtAvg(general) : "—"}
@@ -116,7 +121,7 @@ export default function GradesOverviewPage() {
             </div>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 6 }}>
               {general === null
-                ? "Ajoute une note dans une matière pour calculer ta moyenne."
+                ? info ? `Aucune note sur cette période (${info.label}).` : "Ajoute une note dans une matière pour calculer ta moyenne."
                 : `Sur ${graded.length} matière${graded.length > 1 ? "s notées" : " notée"}${weighted ? ", pondérée par les coefficients" : ""}`}
             </div>
             {best && weakest && best.subject.id !== weakest.subject.id && (

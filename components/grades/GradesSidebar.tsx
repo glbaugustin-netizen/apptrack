@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useGradesStore, subjectAverage, sortSubjects, fmtAvg } from "@/lib/store/grades.store";
+import { useGradesStore, usePeriodGrades, subjectAverage, sortSubjects, fmtAvg } from "@/lib/store/grades.store";
 import { useUIStore } from "@/lib/store/ui.store";
 import { ACCENT } from "./ui";
 
@@ -19,7 +19,8 @@ function hoverHandlers(active: boolean) {
 
 export function GradesSidebar() {
   const pathname = usePathname();
-  const { subjects, grades, openSubjectModal } = useGradesStore();
+  const { subjects, openSubjectModal } = useGradesStore();
+  const { grades } = usePeriodGrades(); // moyennes de la période choisie
   const closeSidebar = useUIStore((s) => s.closeSidebar);
 
   const overviewActive = pathname === "/grades";

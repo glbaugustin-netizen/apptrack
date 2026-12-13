@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { collection, getDocs, doc, setDoc, deleteDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { Grade, Subject } from "@/lib/types/grade.types";
+import { Grade, Subject, SchoolYear, GradePeriod } from "@/lib/types/grade.types";
+import { formatISO } from "@/lib/utils/date";
 
 function makeId() { return Math.random().toString(36).slice(2, 10); }
 
@@ -23,6 +24,10 @@ interface GradesState {
   subjectModal: { editing: Subject | null } | null;
   gradeModal: { subjectId: string; editing: Grade | null } | null;
   pronoteModal: { subjectId: string } | null;
+  years: SchoolYear[];
+  period: GradePeriod;
+  /** Fenêtre des années : null = fermée, editing null = nouvelle année. */
+  yearModal: { editing: SchoolYear | null } | null;
 
   load: (uid: string) => Promise<void>;
   openSubjectModal: (subject?: Subject) => void;
@@ -38,6 +43,11 @@ interface GradesState {
   addGrade: (uid: string, subjectId: string, data: GradeInput) => Promise<void>;
   updateGrade: (uid: string, id: string, updates: Partial<Omit<Grade, "id" | "subjectId" | "createdAt">>) => Promise<void>;
   deleteGrade: (uid: string, id: string) => Promise<void>;
+  setPeriod: (period: GradePeriod) => void;
+  openYearModal: (year?: SchoolYear) => void;
+  closeYearModal: () => void;
+  saveYear: (uid: string, year: Omit<SchoolYear, "createdAt"> & { createdAt?: string }) => Promise<void>;
+  deleteYear: (uid: string, id: string) => Promise<void>;
 }
 
 export const useGradesStore = create<GradesState>((set, get) => ({
@@ -48,8 +58,18 @@ export const useGradesStore = create<GradesState>((set, get) => ({
   subjectModal: null,
   gradeModal: null,
   pronoteModal: null,
+  years: [],
+  period: { yearId: null, termId: null },
+  yearModal: null,
 
   load: async (uid) => {
+    // Années scolaires à part : si elles ne se chargent pas, les notes s'affichent quand même.
+    getDocs(collection(db, "users", uid, "schoolYears"))
+      .then((snap) => {
+        const years = sortYears(snap.docs.map((d) => ({ terms: [], ...d.data() } as unknown as SchoolYear)));
+        set({ years, period: currentPeriod(years) });
+      })
+      .catch((err) => console.error("Chargement des années scolaires impossible", err));
     try {
       const [subjectSnap, gradeSnap] = await Promise.all([
         getDocs(collection(db, "users", uid, "subjects")),
@@ -133,7 +153,98 @@ export const useGradesStore = create<GradesState>((set, get) => ({
     set((s) => ({ grades: s.grades.filter((g) => g.id !== id) }));
     await deleteDoc(doc(db, "users", uid, "grades", id));
   },
+
+  setPeriod: (period) => set({ period }),
+  openYearModal: (year) => set({ yearModal: { editing: year ?? null } }),
+  closeYearModal: () => set({ yearModal: null }),
+
+  // Crée ou remplace l'année (avec ses trimestres) ; une nouvelle année devient la période affichée.
+  saveYear: async (uid, data) => {
+    const isNew = !get().years.some((y) => y.id === data.id);
+    const year: SchoolYear = {
+      id: data.id,
+      name: data.name,
+      terms: data.terms.slice().sort((a, b) => a.start.localeCompare(b.start)),
+      createdAt: data.createdAt ?? new Date().toISOString(),
+    };
+    await setDoc(doc(db, "users", uid, "schoolYears", year.id), year);
+    set((s) => {
+      const years = sortYears([...s.years.filter((y) => y.id !== year.id), year]);
+      let period = s.period;
+      if (isNew) period = currentPeriod([year]);
+      else if (period.yearId === year.id && period.termId && !year.terms.some((t) => t.id === period.termId)) period = { yearId: year.id, termId: null };
+      return { years, period };
+    });
+  },
+
+  deleteYear: async (uid, id) => {
+    await deleteDoc(doc(db, "users", uid, "schoolYears", id));
+    set((s) => {
+      const years = s.years.filter((y) => y.id !== id);
+      return { years, period: s.period.yearId === id ? currentPeriod(years) : s.period };
+    });
+  },
 }));
+
+export function newId() { return makeId(); }
+
+/** Années de la plus récente à la plus ancienne. */
+function sortYears(years: SchoolYear[]): SchoolYear[] {
+  return years.slice().sort((a, b) => (yearRange(b)?.from ?? "").localeCompare(yearRange(a)?.from ?? "") || b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Du début du premier trimestre à la fin du dernier. */
+export function yearRange(year: SchoolYear): { from: string; to: string } | null {
+  if (year.terms.length === 0) return null;
+  return {
+    from: year.terms.reduce((m, t) => (t.start < m ? t.start : m), year.terms[0].start),
+    to: year.terms.reduce((m, t) => (t.end > m ? t.end : m), year.terms[0].end),
+  };
+}
+
+/** Période à afficher au chargement : le trimestre d'aujourd'hui, sinon son année, sinon la plus récente. */
+export function currentPeriod(years: SchoolYear[]): GradePeriod {
+  const today = formatISO(new Date());
+  for (const y of years) {
+    const t = y.terms.find((t) => t.start <= today && today <= t.end);
+    if (t) return { yearId: y.id, termId: t.id };
+  }
+  const inYear = years.find((y) => { const r = yearRange(y); return r && r.from <= today && today <= r.to; });
+  if (inYear) return { yearId: inYear.id, termId: null };
+  return years.length > 0 ? { yearId: years[0].id, termId: null } : { yearId: null, termId: null };
+}
+
+/** Dates couvertes par la période (null = toutes les notes) et son nom. */
+export function periodInfo(years: SchoolYear[], period: GradePeriod): { from: string; to: string; label: string; year: SchoolYear } | null {
+  if (!period.yearId) return null;
+  const year = years.find((y) => y.id === period.yearId);
+  if (!year) return null;
+  if (period.termId) {
+    const t = year.terms.find((t) => t.id === period.termId);
+    if (t) return { from: t.start, to: t.end, label: `${t.name} · ${year.name}`, year };
+  }
+  const r = yearRange(year);
+  return r ? { ...r, label: `Année ${year.name}`, year } : null;
+}
+
+/** Notes de la période (toutes si aucune période). */
+export function gradesInPeriod(grades: Grade[], info: { from: string; to: string } | null): Grade[] {
+  return info ? grades.filter((g) => g.date >= info.from && g.date <= info.to) : grades;
+}
+
+/** Notes de la période choisie, à utiliser dans les pages du module. */
+export function usePeriodGrades(): { grades: Grade[]; info: ReturnType<typeof periodInfo> } {
+  const { grades, years, period } = useGradesStore();
+  const info = periodInfo(years, period);
+  return { grades: gradesInPeriod(grades, info), info };
+}
+
+/** Date proposée pour une nouvelle note : aujourd'hui, ou la fin de la période choisie si aujourd'hui n'en fait pas partie. */
+export function defaultGradeDate(info: { from: string; to: string } | null): string {
+  const today = formatISO(new Date());
+  if (!info || (today >= info.from && today <= info.to)) return today;
+  return today < info.from ? info.from : info.to;
+}
 
 /** Note ramenée sur 20. */
 export function onTwenty(g: Pick<Grade, "value" | "outOf">): number {

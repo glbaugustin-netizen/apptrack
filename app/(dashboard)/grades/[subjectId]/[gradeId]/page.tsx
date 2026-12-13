@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useGradesStore, subjectAverage, countedGrades, sortGrades, onTwenty, gradeTitle, fmtAvg, fmtNum, fmtDate } from "@/lib/store/grades.store";
+import { useGradesStore, usePeriodGrades, subjectAverage, countedGrades, sortGrades, onTwenty, gradeTitle, fmtAvg, fmtNum, fmtDate } from "@/lib/store/grades.store";
 import { useAuthStore } from "@/lib/store/auth.store";
 import { NoteArea } from "@/components/grades/NoteArea";
 import { CARD, ConfirmDeleteButton, Delta, PageLoading, PageMessage, SecondaryButton } from "@/components/grades/ui";
@@ -22,6 +22,7 @@ export default function GradePage({ params }: { params: { subjectId: string; gra
   const router = useRouter();
   const uid = useAuthStore((s) => s.user?.uid ?? "");
   const { subjects, grades, loaded, openGradeModal, updateGrade, deleteGrade } = useGradesStore();
+  const { grades: periodGrades } = usePeriodGrades();
   const [leaving, setLeaving] = useState(false);
 
   const subject = subjects.find((s) => s.id === params.subjectId);
@@ -48,7 +49,9 @@ export default function GradePage({ params }: { params: { subjectId: string; gra
 
   const subjectId = subject.id;
   const gradeId = grade.id;
-  const list = sortGrades(grades.filter((g) => g.subjectId === subjectId));
+  // Comparée aux notes de la période choisie (si elle en fait partie), sinon à toutes
+  const pool = periodGrades.some((g) => g.id === grade.id) ? periodGrades : grades;
+  const list = sortGrades(pool.filter((g) => g.subjectId === subjectId));
   const index = list.findIndex((g) => g.id === gradeId);
   const prev = index > 0 ? list[index - 1] : null;
   const avg = subjectAverage(list) ?? 0;
