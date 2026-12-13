@@ -81,6 +81,9 @@ Dossiers **non suivis par git**, à connaître mais à ne pas confondre avec l'a
 - Projet Firebase `apptrack-e55fe`. Config dans `lib/firebase.ts` (clé web publique, pas un secret).
 - **Auth** : email + mot de passe (`lib/store/auth.store.ts` : `init` via `onAuthStateChanged`, `login`,
   `register` avec `displayName`, `logout`).
+  **Google** aussi (déc. 2026) : `loginWithGoogle` (fenêtre, sinon redirection si elle est bloquée), bouton
+  `components/auth/GoogleButton.tsx` sur `/login` et `/register`. Le domaine Vercel doit figurer dans Firebase →
+  Authentication → Paramètres → Domaines autorisés.
 - **Firestore** : tout est rangé sous `users/{uid}/<collection>/{id}` ; chaque document contient aussi son `id`.
   Les ids sont générés côté client (`Math.random().toString(36).slice(2, 10)`).
 - **Règles de sécurité** : gérées dans la console Firebase, **pas dans le dépôt** et jamais vues. Elles laissent
