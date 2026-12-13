@@ -4,6 +4,10 @@ export interface Project {
   color: string;
   archived: boolean;
   createdAt: string;
+  /** Objectif d'heures (null = pas d'objectif). Ajouté en décembre 2026 : absent des vieux projets. */
+  goalHours?: number | null;
+  /** "total" = heures à atteindre en tout ; "week" = heures par semaine (lundi → dimanche). */
+  goalPeriod?: "total" | "week";
 }
 
 export interface TimeEntry {

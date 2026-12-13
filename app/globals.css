@@ -311,6 +311,11 @@ button:active {
     display: inline;
   }
 
+  /* Cartes des projets du Time Tracker : une par ligne */
+  .projects-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
   /* En-tête du calendrier : navigation + date sur une ligne, vues + « + » sur la suivante */
   .cal-header {
     padding: 10px 12px !important;

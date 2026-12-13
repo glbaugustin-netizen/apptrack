@@ -30,6 +30,7 @@ interface TrackerState {
   closeEditEntry: () => void;
   addProject: (uid: string, name: string, color: string) => Promise<void>;
   deleteProject: (uid: string, id: string) => Promise<void>;
+  updateProject: (uid: string, id: string, updates: Partial<Omit<Project, "id" | "createdAt">>) => Promise<void>;
 }
 
 export const useTrackerStore = create<TrackerState>((set, get) => ({
@@ -46,7 +47,9 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     ]);
     const entries = entrySnap.docs.map((d) => ({ ...d.data(), tags: d.data().tags ?? [] } as TimeEntry));
     const running = entries.find((e) => e.endAt === null);
-    set({ projects: projSnap.docs.map((d) => d.data() as Project), entries, runningId: running?.id ?? null, loaded: true });
+    // Les vieux projets n'ont pas d'objectif : valeurs par défaut.
+    const projects = projSnap.docs.map((d) => ({ goalHours: null, goalPeriod: "total", ...d.data() } as Project));
+    set({ projects, entries, runningId: running?.id ?? null, loaded: true });
   },
 
   startTimer: async (uid, description, projectId, tag) => {
@@ -96,6 +99,11 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     const project: Project = { id, name, color, archived: false, createdAt: nowISO().slice(0, 10) };
     await setDoc(doc(db, "users", uid, "projects", id), project);
     set((s) => ({ projects: [...s.projects, project] }));
+  },
+
+  updateProject: async (uid, id, updates) => {
+    set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, ...updates } : p)) }));
+    await updateDoc(doc(db, "users", uid, "projects", id), updates as Record<string, unknown>);
   },
 
   // Supprime le projet ; ses entrées de temps sont gardées, « sans projet » (projectId: null).
