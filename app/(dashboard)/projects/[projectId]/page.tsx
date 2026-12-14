@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, useDroppable,
+  closestCenter, pointerWithin, CollisionDetection, DragStartEvent, DragOverEvent, DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLongProjectsStore, makeId, progressOf, stepDone, currentStep, daysLeft, deadlineText, STATUS_LABEL } from "@/lib/store/longProjects.store";
@@ -20,6 +26,21 @@ const ICON_BTN: React.CSSProperties = {
   border: "none", borderRadius: "var(--border-radius-md)", background: "transparent",
   color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 14, padding: 0,
 };
+
+type HandleProps = { attributes: ReturnType<typeof useSortable>["attributes"]; listeners: ReturnType<typeof useSortable>["listeners"] };
+
+/** Poignée à saisir pour déplacer (seule zone qui lance le glisser : clics et défilement restent libres). */
+function Grip({ handle, label }: { handle?: HandleProps; label: string }) {
+  return (
+    <button
+      {...handle?.attributes} {...handle?.listeners}
+      aria-label={label} title="Glisser pour déplacer" className={handle ? "row-action" : undefined}
+      style={{ ...ICON_BTN, width: 18, marginLeft: -6, marginRight: -4, cursor: handle ? "grab" : "grabbing", color: "var(--color-text-tertiary)", touchAction: "none" }}
+    >
+      <i className="ti ti-grip-vertical" />
+    </button>
+  );
+}
 
 function shortDate(iso: string): string {
   return new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -100,12 +121,13 @@ function ConfirmButton({ label, confirm, onConfirm, icon = "ti-trash", text }: {
   );
 }
 
-function TaskRow({ task, color, onChange, onDelete }: { task: ProjectTask; color: string; onChange: (t: ProjectTask) => void; onDelete: () => void }) {
+function TaskRow({ task, color, onChange, onDelete, handle }: { task: ProjectTask; color: string; onChange: (t: ProjectTask) => void; onDelete: () => void; handle?: HandleProps }) {
   const [dating, setDating] = useState(false);
   const today = formatISO(new Date());
   const late = !task.done && task.dueDate !== null && task.dueDate < today;
   return (
     <div className="lp-row" style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", borderRadius: "var(--border-radius-md)" }}>
+      <Grip handle={handle} label={`Déplacer « ${task.title} »`} />
       <button
         onClick={() => onChange({ ...task, done: !task.done, doneAt: task.done ? null : today })}
         aria-label={task.done ? `Décocher « ${task.title} »` : `Cocher « ${task.title} »`}
@@ -150,16 +172,31 @@ function TaskRow({ task, color, onChange, onDelete }: { task: ProjectTask; color
   );
 }
 
-function StepCard({ project, step, index, isCurrent, onChange, onMove, onDelete }: {
+function SortableTask(props: { task: ProjectTask; color: string; onChange: (t: ProjectTask) => void; onDelete: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `t:${props.task.id}` });
+  return (
+    <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, opacity: isDragging ? 0.35 : 1 }}>
+      <TaskRow {...props} handle={{ attributes, listeners }} />
+    </div>
+  );
+}
+
+/** Zone des tâches d'une étape : on peut y lâcher une tâche, même quand l'étape est vide. */
+function TaskZone({ stepId, children }: { stepId: string; children: React.ReactNode }) {
+  const { setNodeRef } = useDroppable({ id: `z:${stepId}` });
+  return <div ref={setNodeRef} style={{ padding: "0 8px 10px", display: "flex", flexDirection: "column", gap: 2 }}>{children}</div>;
+}
+
+function StepCard({ project, step, index, isCurrent, onChange, onDelete, handle, overlay }: {
   project: LongProject; step: ProjectStep; index: number; isCurrent: boolean;
-  onChange: (s: ProjectStep) => void; onMove: (dir: -1 | 1) => void; onDelete: () => void;
+  onChange: (s: ProjectStep) => void; onDelete: () => void; handle?: HandleProps; overlay?: boolean;
 }) {
   const { done, total, pct } = progressOf([step]);
   const finished = stepDone(step);
-  const last = index === project.steps.length - 1;
   return (
     <div style={{ ...CARD, borderColor: isCurrent ? `${project.color}88` : "var(--color-border-tertiary)", overflow: "hidden" }}>
       <div className="lp-row" style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px" }}>
+        <Grip handle={handle} label={`Déplacer l'étape « ${step.name} »`} />
         <span style={{ width: 26, height: 26, flexShrink: 0, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 500, background: finished ? project.color : isCurrent ? `${project.color}22` : "var(--color-background-secondary)", color: finished ? "#fff" : isCurrent ? project.color : "var(--color-text-secondary)" }}>
           {finished ? <i className="ti ti-check" style={{ fontSize: 14 }} /> : index + 1}
         </span>
@@ -175,33 +212,57 @@ function StepCard({ project, step, index, isCurrent, onChange, onMove, onDelete 
             <span className="tabular-nums" style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{total ? `${done}/${total}` : "aucune tâche"}</span>
           </div>
         </div>
-        <button onClick={() => onMove(-1)} disabled={index === 0} className="row-action" title="Monter l'étape" aria-label="Monter l'étape" style={{ ...ICON_BTN, visibility: index === 0 ? "hidden" : "visible" }}>
-          <i className="ti ti-arrow-up" />
-        </button>
-        <button onClick={() => onMove(1)} disabled={last} className="row-action" title="Descendre l'étape" aria-label="Descendre l'étape" style={{ ...ICON_BTN, visibility: last ? "hidden" : "visible" }}>
-          <i className="ti ti-arrow-down" />
-        </button>
         {total > 0
           ? <ConfirmButton label="Supprimer l'étape et ses tâches" confirm="Supprimer ?" onConfirm={onDelete} />
           : <button onClick={onDelete} className="row-action" title="Supprimer l'étape" aria-label="Supprimer l'étape" style={ICON_BTN}><i className="ti ti-trash" /></button>}
       </div>
-      <div style={{ padding: "0 8px 10px", display: "flex", flexDirection: "column", gap: 2 }}>
-        {step.tasks.map((t) => (
-          <TaskRow
-            key={t.id} task={t} color={project.color}
-            onChange={(nt) => onChange({ ...step, tasks: step.tasks.map((x) => (x.id === t.id ? nt : x)) })}
-            onDelete={() => onChange({ ...step, tasks: step.tasks.filter((x) => x.id !== t.id) })}
-          />
-        ))}
-        <div style={{ padding: "4px 2px 0" }}>
-          <AddInput
-            placeholder="Ajouter une tâche…"
-            onAdd={(title) => onChange({ ...step, tasks: [...step.tasks, { id: makeId(), title, done: false, dueDate: null, doneAt: null }] })}
-          />
-        </div>
-      </div>
+      {/* Pendant qu'on déplace une étape, on n'en montre que l'en-tête */}
+      {!overlay && (
+        <TaskZone stepId={step.id}>
+          <SortableContext items={step.tasks.map((t) => `t:${t.id}`)} strategy={verticalListSortingStrategy}>
+            {step.tasks.map((t) => (
+              <SortableTask
+                key={t.id} task={t} color={project.color}
+                onChange={(nt) => onChange({ ...step, tasks: step.tasks.map((x) => (x.id === t.id ? nt : x)) })}
+                onDelete={() => onChange({ ...step, tasks: step.tasks.filter((x) => x.id !== t.id) })}
+              />
+            ))}
+          </SortableContext>
+          <div style={{ padding: "4px 2px 0" }}>
+            <AddInput
+              placeholder="Ajouter une tâche…"
+              onAdd={(title) => onChange({ ...step, tasks: [...step.tasks, { id: makeId(), title, done: false, dueDate: null, doneAt: null }] })}
+            />
+          </div>
+        </TaskZone>
+      )}
     </div>
   );
+}
+
+function SortableStep(props: Omit<React.ComponentProps<typeof StepCard>, "handle" | "overlay">) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `s:${props.step.id}` });
+  return (
+    <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, opacity: isDragging ? 0.35 : 1 }}>
+      <StepCard {...props} handle={{ attributes, listeners }} />
+    </div>
+  );
+}
+
+/** Une étape ne se pose que sur une étape ; une tâche sur une tâche, sinon dans la zone d'une étape. */
+const collision: CollisionDetection = (args) => {
+  const isStep = String(args.active.id).startsWith("s:");
+  const pick = (prefix: string) => ({ ...args, droppableContainers: args.droppableContainers.filter((c) => String(c.id).startsWith(prefix)) });
+  if (isStep) return closestCenter(pick("s:"));
+  const onTask = pointerWithin(pick("t:"));
+  if (onTask.length) return onTask;
+  const inZone = pointerWithin(pick("z:"));
+  if (inZone.length) return inZone;
+  return closestCenter(pick("t:"));
+};
+
+function stepOfTask(steps: ProjectStep[], taskId: string): number {
+  return steps.findIndex((s) => s.tasks.some((t) => t.id === taskId));
 }
 
 export default function LongProjectPage({ params }: { params: { projectId: string } }) {
@@ -210,7 +271,13 @@ export default function LongProjectPage({ params }: { params: { projectId: strin
   const { projects, loaded, openModal, setSteps, updateProject, deleteProject } = useLongProjectsStore();
   const [leaving, setLeaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const stepsEnd = useRef<HTMLDivElement>(null);
+  /** Copie des étapes pendant un glisser (une tâche peut changer d'étape avant qu'on lâche). */
+  const [draft, setDraft] = useState<ProjectStep[] | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const project = projects.find((p) => p.id === params.projectId);
 
   if (!loaded) return <div style={{ padding: 20, fontSize: 13, color: "var(--color-text-secondary)" }}>Chargement…</div>;
@@ -224,9 +291,10 @@ export default function LongProjectPage({ params }: { params: { projectId: strin
   }
 
   const p = project;
+  const steps = draft ?? p.steps;
   const { done, total, pct } = progressOf(p.steps);
   const stepsDone = p.steps.filter(stepDone).length;
-  const cur = currentStep(p);
+  const cur = currentStep({ ...p, steps });
   const left = daysLeft(p.deadline);
   const deadline = deadlineText(p.deadline);
   const allDone = total > 0 && done === total;
@@ -235,13 +303,57 @@ export default function LongProjectPage({ params }: { params: { projectId: strin
     setSaveError(false);
     setSteps(uid, p.id, steps).catch((err) => { console.error(err); setSaveError(true); });
   }
-  function moveStep(i: number, dir: -1 | 1) {
-    const j = i + dir;
-    if (j < 0 || j >= p.steps.length) return;
-    const steps = p.steps.slice();
-    [steps[i], steps[j]] = [steps[j], steps[i]];
-    save(steps);
+  function onDragStart(e: DragStartEvent) {
+    setActiveId(String(e.active.id));
+    setDraft(p.steps);
   }
+  // Une tâche qui passe au-dessus d'une autre étape y est déplacée tout de suite (aperçu en direct).
+  function onDragOver(e: DragOverEvent) {
+    const a = String(e.active.id), o = e.over ? String(e.over.id) : null;
+    if (!a.startsWith("t:") || !o || !draft) return;
+    const taskId = a.slice(2);
+    const from = stepOfTask(draft, taskId);
+    const to = o.startsWith("t:") ? stepOfTask(draft, o.slice(2)) : draft.findIndex((s) => `z:${s.id}` === o);
+    if (from < 0 || to < 0 || from === to) return;
+    const task = draft[from].tasks.find((t) => t.id === taskId)!;
+    const dest = draft[to].tasks;
+    let at = dest.length;
+    if (o.startsWith("t:")) {
+      at = dest.findIndex((t) => `t:${t.id}` === o);
+      const r = e.active.rect.current.translated, ov = e.over!.rect;
+      if (r && r.top + r.height / 2 > ov.top + ov.height / 2) at += 1;
+    }
+    setDraft(draft.map((s, i) =>
+      i === from ? { ...s, tasks: s.tasks.filter((t) => t.id !== taskId) }
+      : i === to ? { ...s, tasks: [...dest.slice(0, at), task, ...dest.slice(at)] }
+      : s));
+  }
+  function onDragEnd(e: DragEndEvent) {
+    const a = String(e.active.id), o = e.over ? String(e.over.id) : null;
+    let next = draft ?? p.steps;
+    if (o && a !== o) {
+      if (a.startsWith("s:") && o.startsWith("s:")) {
+        next = arrayMove(next, next.findIndex((s) => `s:${s.id}` === a), next.findIndex((s) => `s:${s.id}` === o));
+      } else if (a.startsWith("t:") && o.startsWith("t:")) {
+        const si = stepOfTask(next, a.slice(2));
+        if (si >= 0 && si === stepOfTask(next, o.slice(2))) {
+          const ts = next[si].tasks;
+          const moved = arrayMove(ts, ts.findIndex((t) => `t:${t.id}` === a), ts.findIndex((t) => `t:${t.id}` === o));
+          next = next.map((s, i) => (i === si ? { ...s, tasks: moved } : s));
+        }
+      }
+    }
+    setActiveId(null);
+    setDraft(null);
+    const sig = (ss: ProjectStep[]) => ss.map((s) => s.id + ":" + s.tasks.map((t) => t.id).join(",")).join("|");
+    if (sig(next) !== sig(p.steps)) save(next);
+  }
+  function onDragCancel() {
+    setActiveId(null);
+    setDraft(null);
+  }
+  const activeStep = activeId?.startsWith("s:") ? steps.find((s) => `s:${s.id}` === activeId) : undefined;
+  const activeTask = activeId?.startsWith("t:") ? steps.flatMap((s) => s.tasks).find((t) => `t:${t.id}` === activeId) : undefined;
   function handleDelete() {
     setLeaving(true);
     router.push("/projects");
@@ -326,15 +438,29 @@ export default function LongProjectPage({ params }: { params: { projectId: strin
 
       {/* Étapes */}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {p.steps.map((s, i) => (
-          <StepCard
-            key={s.id} project={p} step={s} index={i} isCurrent={p.status !== "done" && cur?.step.id === s.id}
-            onChange={(ns) => save(p.steps.map((x) => (x.id === s.id ? ns : x)))}
-            onMove={(dir) => moveStep(i, dir)}
-            onDelete={() => save(p.steps.filter((x) => x.id !== s.id))}
-          />
-        ))}
-        <div ref={stepsEnd}>
+        <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
+          <SortableContext items={steps.map((s) => `s:${s.id}`)} strategy={verticalListSortingStrategy}>
+            {steps.map((s, i) => (
+              <SortableStep
+                key={s.id} project={p} step={s} index={i} isCurrent={p.status !== "done" && cur?.step.id === s.id}
+                onChange={(ns) => save(p.steps.map((x) => (x.id === s.id ? ns : x)))}
+                onDelete={() => save(p.steps.filter((x) => x.id !== s.id))}
+              />
+            ))}
+          </SortableContext>
+          <DragOverlay>
+            {activeStep ? (
+              <div style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.25)", borderRadius: "var(--border-radius-lg)" }}>
+                <StepCard project={p} step={activeStep} index={steps.indexOf(activeStep)} isCurrent={false} onChange={() => {}} onDelete={() => {}} overlay />
+              </div>
+            ) : activeTask ? (
+              <div style={{ ...CARD, boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}>
+                <TaskRow task={activeTask} color={p.color} onChange={() => {}} onDelete={() => {}} />
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+        <div>
           <AddInput
             icon="ti-stack-push"
             placeholder={p.steps.length ? "Ajouter une étape…" : "Ajoute ta première étape (ex : Recherche)…"}
